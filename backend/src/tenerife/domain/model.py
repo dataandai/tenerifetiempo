@@ -14,11 +14,13 @@ _DECIMAL_TOKEN = re.compile(r"-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?")
 class FactStatus(StrEnum):
     RAW = "raw"
     VALIDATED = "validated"
+    WITHDRAWN = "withdrawn"
 
 
 class DecisionState(StrEnum):
     RAW = "raw"
     VALIDATED = "validated"
+    WITHDRAWN = "withdrawn"
     CONFLICT = "conflict"
 
 
@@ -41,15 +43,22 @@ class ReportedValue:
 
 @dataclass(frozen=True, slots=True)
 class Fact:
-    """One unique claim of the source about one measurement time."""
+    """One unique claim of the source about one measurement time.
+
+    ``revision`` is only for a documented, comparable version from the source.
+    Never derive it from arrival time, offsets or local counters.
+    """
 
     observed_at: datetime
     status: FactStatus
-    value: ReportedValue
+    value: ReportedValue | None
+    revision: int | None = None
 
     def __post_init__(self) -> None:
         if self.observed_at.utcoffset() != timedelta(0):
             raise ValueError("observed_at must be timezone-aware UTC")
+        if (self.value is None) != (self.status is FactStatus.WITHDRAWN):
+            raise ValueError("exactly the withdrawn facts have no value")
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +71,7 @@ class SourceRow:
 
 @dataclass(frozen=True, slots=True)
 class Decision:
-    """The accepted outcome for one measurement time. A conflict has no value."""
+    """The accepted outcome for one time. Conflict and withdrawal have no value."""
 
     state: DecisionState
     value: ReportedValue | None

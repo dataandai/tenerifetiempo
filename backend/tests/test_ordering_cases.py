@@ -15,8 +15,6 @@ CASES_FILE = Path(__file__).parents[2] / "contracts" / "cases.json"
 CASES: dict[str, Any] = {
     case["id"]: case for case in json.loads(CASES_FILE.read_text(encoding="utf-8"))["cases"]
 }
-# M1b extends this to every case.
-ENABLED = ["V01", "V02"]
 
 
 def utc(text: str) -> datetime:
@@ -27,7 +25,12 @@ def rows_of(case: dict[str, Any]) -> dict[str, SourceRow]:
     return {
         event_id: SourceRow(
             event_id,
-            Fact(utc(e["at"]), FactStatus(e["status"]), ReportedValue(e["v"], "°C")),
+            Fact(
+                utc(e["at"]),
+                FactStatus(e["status"]),
+                None if e["v"] is None else ReportedValue(e["v"], "°C"),
+                e.get("revision"),
+            ),
         )
         for event_id, e in case["events"].items()
     }
@@ -55,14 +58,20 @@ def expected(case: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize("case_id", ENABLED)
+def test_contract_file_is_the_expected_synthetic_set() -> None:
+    contract = json.loads(CASES_FILE.read_text(encoding="utf-8"))
+    assert contract["synthetic"] is True
+    assert list(CASES) == [f"V{n:02}" for n in range(1, 13)]
+
+
+@pytest.mark.parametrize("case_id", CASES)
 def test_delivery_order_from_contract(case_id: str) -> None:
     case = CASES[case_id]
     rows = rows_of(case)
     assert summary(project(rows[i] for i in case["deliveries"])) == expected(case)
 
 
-@pytest.mark.parametrize("case_id", ENABLED)
+@pytest.mark.parametrize("case_id", CASES)
 def test_every_order_and_repetition_gives_the_same_projection(case_id: str) -> None:
     case = CASES[case_id]
     rows = rows_of(case)

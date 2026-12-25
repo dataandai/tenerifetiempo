@@ -1,0 +1,11 @@
+{"readings":{"id_weatherstation":9999,"sensors":[{"id_weatherstationsensor":8888,"values":[
+{"observation_date":"2026-01-15T00:00:00","observation_value":15.60,"validated_value":15.60,"is_visual_validated":true},
+{"observation_date":"2026-01-15T00:10:00","observation_value":37.0,"validated_value":37.0,"is_visual_validated":true},
+{"observation_date":"2026-01-15T00:20:00","observation_value":"","validated_value":40.0,"is_visual_validated":true},
+{"observation_date":"2026-01-15T00:30:00","observation_value":43.0,"validated_value":"","is_visual_validated":false},
+{"observation_date":"2026-01-15T00:40:00","observation_value":"","validated_value":"","is_visual_validated":true},
+{"observation_date":"2026-01-15T00:50:00","observation_value":0.0,"validated_value":"","is_visual_validated":false},
+{"observation_date":"2026-01-15T01:00:00","observation_value":NaN,"validated_value":"","is_visual_validated":false},
+{"observation_date":"2026-01-15T25:00:00","observation_value":16.1,"validated_value":"","is_visual_validated":false},
+{"observation_date":"2026-01-16T00:00:00","observation_value":16.4,"validated_value":"","is_visual_validated":false}
+]}]}}

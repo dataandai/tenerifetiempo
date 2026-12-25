@@ -1,0 +1,89 @@
+"""Parse the Cabildo ten-minute readings response. Pure: bytes in, rows out.
+
+The published OpenAPI schema does not match the real response. This follows the
+shape observed on 2026-12-25 (docs/discovery.md, section 2).
+"""
+
+from dataclasses import dataclass
+from datetime import datetime, tzinfo
+from typing import Any
+
+from tenerife.domain.model import Fact, SourceRow
+from tenerife.domain.reading import InvalidReading, loads_exact, select_reading
+from tenerife.domain.times import InvalidTime, parse_observed_at
+
+
+class ResponseError(Exception):
+    """The body as a whole is unusable, so its rows cannot be counted."""
+
+
+@dataclass(frozen=True, slots=True)
+class MissingRow:
+    event_id: str
+    observed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class QuarantinedRow:
+    event_id: str
+    code: str
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedReadings:
+    """Every source row is in exactly one of the three lists."""
+
+    rows: list[SourceRow]
+    missing: list[MissingRow]
+    quarantined: list[QuarantinedRow]
+
+
+def parse_readings(
+    body: bytes,
+    *,
+    receipt_id: str,
+    station_id: str,
+    sensor_id: str,
+    unit: str,
+    time_basis: tzinfo | None,
+    received_at: datetime,
+) -> ParsedReadings:
+    values = _values(body, station_id, sensor_id)
+    result = ParsedReadings([], [], [])
+    for index, item in enumerate(values):
+        event_id = f"{receipt_id}/readings.sensors[0].values[{index}]"
+        try:
+            if not isinstance(item, dict):
+                raise InvalidReading("row_not_an_object", repr(item))
+            observed_at = parse_observed_at(
+                str(item.get("observation_date")), time_basis, received_at=received_at
+            )
+            if "observation_value" not in item:
+                raise InvalidReading("field_missing", "observation_value")
+            reading = select_reading(item["observation_value"], item.get("validated_value"), unit)
+        except (InvalidReading, InvalidTime) as error:
+            result.quarantined.append(QuarantinedRow(event_id, error.code, str(error)))
+            continue
+        if reading is None:
+            result.missing.append(MissingRow(event_id, observed_at))
+        else:
+            fact = Fact(observed_at, reading.status, reading.value)
+            result.rows.append(SourceRow(event_id, fact))
+    return result
+
+
+def _values(body: bytes, station_id: str, sensor_id: str) -> list[Any]:
+    try:
+        readings = loads_exact(body)["readings"]
+        station = readings["id_weatherstation"]
+        (sensor,) = readings["sensors"]
+        found = (station, sensor["id_weatherstationsensor"])
+        values = sensor["values"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise ResponseError(f"unexpected response: {error!r}") from error
+    if found != (station_id, sensor_id):
+        raise ResponseError(f"asked for {(station_id, sensor_id)}, got {found}")
+    if not isinstance(values, list):
+        raise ResponseError("values is not a list")
+    return values

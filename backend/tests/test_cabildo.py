@@ -1,0 +1,71 @@
+from datetime import UTC, datetime, tzinfo
+from pathlib import Path
+
+import pytest
+
+from tenerife.domain.decide import project
+from tenerife.providers.cabildo import ParsedReadings, ResponseError, parse_readings
+
+BODY = (Path(__file__).parent / "fixtures" / "cabildo_mixed.synthetic.json").read_bytes()
+
+
+def parse(
+    body: bytes = BODY, *, receipt: str = "r1", sensor: str = "8888", basis: tzinfo | None = UTC
+) -> ParsedReadings:
+    return parse_readings(
+        body,
+        receipt_id=receipt,
+        station_id="9999",
+        sensor_id=sensor,
+        unit="°C",
+        time_basis=basis,
+        received_at=datetime(2026, 1, 16, 0, 2, tzinfo=UTC),
+    )
+
+
+def test_every_row_is_accounted_for_and_bad_rows_do_not_hide_good_ones() -> None:
+    parsed = parse()
+    got = [
+        (f"{r.fact.observed_at:%d %H:%M}", r.fact.status.value, r.fact.value and r.fact.value.text)
+        for r in parsed.rows
+    ]
+    assert got == [
+        ("15 00:00", "validated", "15.60"),
+        ("15 00:10", "validated", "37.0"),
+        ("15 00:30", "raw", "43.0"),
+        ("15 00:50", "raw", "0.0"),
+        ("16 00:00", "raw", "16.4"),
+    ]
+    assert [m.observed_at.minute for m in parsed.missing] == [40]
+    assert [(q.event_id[-3:], q.code) for q in parsed.quarantined] == [
+        ("[2]", "validated_without_observation"),
+        ("[6]", "value_not_a_number"),
+        ("[7]", "time_malformed"),
+    ]
+
+
+def test_overlapping_receipts_add_evidence_but_no_new_facts() -> None:
+    once = project(parse().rows)
+    twice = project(parse(receipt="r2").rows + parse(receipt="r1").rows)
+    assert twice.by_time == once.by_time
+    assert (twice.fact_count, twice.source_row_count) == (5, 10)
+
+
+def test_unproven_station_time_quarantines_every_row() -> None:
+    parsed = parse(basis=None)
+    assert parsed.rows == []
+    assert len(parsed.quarantined) == 9
+
+
+@pytest.mark.parametrize(
+    "body",
+    [BODY[:-20], b"<html>error</html>", b"{}", b"[]", b'{"readings":{}}', b"\xff"],
+)
+def test_unusable_body_is_an_error_not_an_empty_result(body: bytes) -> None:
+    with pytest.raises(ResponseError):
+        parse(body)
+
+
+def test_answer_for_another_sensor_is_rejected() -> None:
+    with pytest.raises(ResponseError):
+        parse(sensor="1")

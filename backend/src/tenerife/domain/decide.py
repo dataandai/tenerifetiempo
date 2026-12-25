@@ -1,4 +1,4 @@
-"""Decision rule for sources without revisions (docs/DATA.md, section 3).
+"""Decision rule for one stream (docs/DATA.md, section 3).
 
 The outcome depends only on the set of facts. Arrival order, repetition and
 event identifiers never pick a winner.
@@ -11,24 +11,38 @@ from datetime import datetime
 
 from .model import Decision, DecisionState, Fact, FactStatus, Projection, SourceRow
 
-_RANK = {FactStatus.RAW: 0, FactStatus.VALIDATED: 1}
-
 
 class DeliveryIntegrityError(Exception):
     """The same event_id arrived with different content."""
 
 
 def decide(facts: AbstractSet[Fact]) -> Decision:
-    """Decide one measurement time from all of its unique facts."""
+    """Decide one measurement time from all of its unique facts.
+
+    1. Validated facts and withdrawals outrank raw facts.
+    2. Among the strongest facts the highest source revision counts, if there is one.
+    3. Whatever remains must say the same thing, otherwise it is a conflict.
+    """
     if not facts:
         raise ValueError("a decision needs at least one fact")
     if len({fact.observed_at for fact in facts}) != 1:
         raise ValueError("all facts must share one observed_at")
-    status = max((fact.status for fact in facts), key=_RANK.__getitem__)
-    values = {fact.value for fact in facts if fact.status is status}
-    if len(values) > 1:
+
+    revisions = [fact.revision for fact in facts if fact.revision is not None]
+    if revisions and len(revisions) != len(facts):
+        # Versioned and unversioned claims are not comparable.
         return Decision(DecisionState.CONFLICT, None)
-    return Decision(DecisionState(status), values.pop())
+
+    strongest = {fact for fact in facts if fact.status is not FactStatus.RAW} or facts
+    if revisions:
+        newest = max(fact.revision for fact in strongest if fact.revision is not None)
+        strongest = {fact for fact in strongest if fact.revision == newest}
+
+    claims = {(fact.status, fact.value) for fact in strongest}
+    if len(claims) > 1:
+        return Decision(DecisionState.CONFLICT, None)
+    status, value = claims.pop()
+    return Decision(DecisionState(status), value)
 
 
 def project(deliveries: Iterable[SourceRow]) -> Projection:
