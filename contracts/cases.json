@@ -1,0 +1,535 @@
+{
+  "format_version": 1,
+  "synthetic": true,
+  "timezone": "Atlantic/Canary",
+  "stream": "TEST-ONLY-1/TEMP/instant",
+  "cases": [
+    {
+      "id": "V01",
+      "title": "Későn érkezik a régi mérés",
+      "mode": "unversioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "21.30"
+        },
+        "B": {
+          "at": "2026-01-15T12:10:00Z",
+          "status": "raw",
+          "v": "22.1"
+        },
+        "C": {
+          "at": "2026-01-15T12:20:00Z",
+          "status": "raw",
+          "v": "22.80"
+        }
+      },
+      "deliveries": [
+        "B",
+        "A",
+        "C",
+        "A",
+        "B"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "raw",
+            "v": "21.30"
+          },
+          "2026-01-15T12:10:00Z": {
+            "status": "raw",
+            "v": "22.1"
+          },
+          "2026-01-15T12:20:00Z": {
+            "status": "raw",
+            "v": "22.80"
+          }
+        },
+        "latest_at": "2026-01-15T12:20:00Z",
+        "facts": 3,
+        "source_rows": 3
+      }
+    },
+    {
+      "id": "V02",
+      "title": "Ellenőrzött érték és elavult nyers válasz",
+      "mode": "unversioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "22.60"
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "22.51"
+        },
+        "C": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "22.60"
+        }
+      },
+      "deliveries": [
+        "A",
+        "B",
+        "C",
+        "A",
+        "B"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "validated",
+            "v": "22.51"
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 2,
+        "source_rows": 3
+      }
+    },
+    {
+      "id": "V03",
+      "title": "Két eltérő ellenőrzött adat rang nélkül",
+      "mode": "unversioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "22.51"
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "22.53"
+        },
+        "C": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "22.6"
+        }
+      },
+      "deliveries": [
+        "A",
+        "C",
+        "B",
+        "A"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "conflict",
+            "v": null
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 3,
+        "source_rows": 3
+      }
+    },
+    {
+      "id": "V04",
+      "title": "Régi korrekció nem lépteti vissza az órát",
+      "mode": "unversioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "20.0"
+        },
+        "B": {
+          "at": "2026-01-15T12:10:00Z",
+          "status": "raw",
+          "v": "19.7"
+        },
+        "C": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "20.1"
+        }
+      },
+      "deliveries": [
+        "A",
+        "B",
+        "C"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "validated",
+            "v": "20.1"
+          },
+          "2026-01-15T12:10:00Z": {
+            "status": "raw",
+            "v": "19.7"
+          }
+        },
+        "latest_at": "2026-01-15T12:10:00Z",
+        "facts": 3,
+        "source_rows": 3
+      }
+    },
+    {
+      "id": "V05",
+      "title": "A forrás szerinti frissebb revízió érkezik először",
+      "mode": "versioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "18.5",
+          "revision": 2
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "18.7",
+          "revision": 1
+        }
+      },
+      "deliveries": [
+        "A",
+        "B",
+        "A"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "validated",
+            "v": "18.5"
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 2,
+        "source_rows": 2
+      }
+    },
+    {
+      "id": "V06",
+      "title": "Kifejezett visszavonás után nincs számos fallback",
+      "mode": "versioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "11.1",
+          "revision": 1
+        },
+        "B": {
+          "at": "2026-01-15T12:10:00Z",
+          "status": "validated",
+          "v": "12.60",
+          "revision": 1
+        },
+        "C": {
+          "at": "2026-01-15T12:10:00Z",
+          "status": "withdrawn",
+          "v": null,
+          "revision": 2
+        }
+      },
+      "deliveries": [
+        "A",
+        "C",
+        "B",
+        "B"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "raw",
+            "v": "11.1"
+          },
+          "2026-01-15T12:10:00Z": {
+            "status": "withdrawn",
+            "v": null
+          }
+        },
+        "latest_at": "2026-01-15T12:10:00Z",
+        "facts": 3,
+        "source_rows": 3
+      }
+    },
+    {
+      "id": "V07",
+      "title": "Azonos legmagasabb revízió tartalomütközéssel",
+      "mode": "versioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "17.0",
+          "revision": 3
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "17.1",
+          "revision": 3
+        }
+      },
+      "deliveries": [
+        "B",
+        "A"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "conflict",
+            "v": null
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 2,
+        "source_rows": 2
+      }
+    },
+    {
+      "id": "V08",
+      "title": "Az eredeti érték egy későbbi revízióban visszatér",
+      "mode": "versioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "5.00",
+          "revision": 1
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "6.0",
+          "revision": 2
+        },
+        "C": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "5.00",
+          "revision": 3
+        }
+      },
+      "deliveries": [
+        "C",
+        "B",
+        "A",
+        "B"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "validated",
+            "v": "5.00"
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 3,
+        "source_rows": 3
+      }
+    },
+    {
+      "id": "V09",
+      "title": "Azonos szám eltérő forráspontossággal",
+      "mode": "unversioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "15.60"
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "15.6"
+        }
+      },
+      "deliveries": [
+        "A",
+        "B"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "conflict",
+            "v": null
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 2,
+        "source_rows": 2
+      }
+    },
+    {
+      "id": "V10",
+      "title": "Egyedi kézbesítés és ismétlődő tény",
+      "mode": "unversioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "0.0"
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "0.0"
+        }
+      },
+      "deliveries": [
+        "A",
+        "A",
+        "B",
+        "B",
+        "A"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "raw",
+            "v": "0.0"
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 1,
+        "source_rows": 2
+      }
+    },
+    {
+      "id": "V11",
+      "title": "Későbbi hiteles verzió feloldja a régi ütközést",
+      "mode": "versioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "17.0",
+          "revision": 3
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "17.1",
+          "revision": 3
+        },
+        "C": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "17.2",
+          "revision": 4
+        }
+      },
+      "deliveries": [
+        "C",
+        "A",
+        "B"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "validated",
+            "v": "17.2"
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 3,
+        "source_rows": 3
+      }
+    },
+    {
+      "id": "V12",
+      "title": "Újabb raw nem írja felül a validáltat",
+      "mode": "versioned",
+      "events": {
+        "A": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "validated",
+          "v": "1.23",
+          "revision": 1
+        },
+        "B": {
+          "at": "2026-01-15T12:00:00Z",
+          "status": "raw",
+          "v": "1.24",
+          "revision": 2
+        }
+      },
+      "deliveries": [
+        "A",
+        "B"
+      ],
+      "expected": {
+        "by_time": {
+          "2026-01-15T12:00:00Z": {
+            "status": "validated",
+            "v": "1.23"
+          }
+        },
+        "latest_at": "2026-01-15T12:00:00Z",
+        "facts": 2,
+        "source_rows": 2
+      }
+    }
+  ],
+  "local_times": [
+    {
+      "local": "2026-03-29T01:30:00",
+      "utc_candidates": []
+    },
+    {
+      "local": "2026-10-25T01:30:00",
+      "utc_candidates": [
+        "2026-10-25T00:30:00Z",
+        "2026-10-25T01:30:00Z"
+      ]
+    },
+    {
+      "local": "2026-07-15T12:00:00",
+      "utc_candidates": [
+        "2026-07-15T11:00:00Z"
+      ]
+    }
+  ],
+  "calendar_days": [
+    {
+      "day": "2026-03-29",
+      "slots_10min": 138
+    },
+    {
+      "day": "2026-10-25",
+      "slots_10min": 150
+    },
+    {
+      "day": "2026-12-25",
+      "slots_10min": 144
+    }
+  ],
+  "tokens": [
+    {
+      "body": "{\"observation_value\":15.60,\"validated_value\":\"\"}",
+      "selected": "15.60",
+      "hu": "15,60",
+      "status": "raw"
+    },
+    {
+      "body": "{\"observation_value\":\"0.4\",\"validated_value\":0.0}",
+      "selected": "0.0",
+      "hu": "0,0",
+      "status": "validated"
+    },
+    {
+      "body": "{\"observation_value\":null,\"validated_value\":\"\"}",
+      "selected": null,
+      "hu": null,
+      "status": "missing"
+    },
+    {
+      "body": "{\"observation_value\":\"15.66\",\"validated_value\":null}",
+      "selected": "15.66",
+      "hu": "15,66",
+      "status": "raw"
+    }
+  ]
+}

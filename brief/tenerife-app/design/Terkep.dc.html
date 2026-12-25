@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Térkép, csak mért pontok</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#15181b}a:hover{color:#b0105a}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #ffffff; color: #15181b; font-family: Barlow, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<div style="padding: 24px 20px 14px; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 34px; line-height: 1.05">Ahol műszer áll</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.4; color: #4b5258">Léghőmérséklet, °C. A pontok között nincs adat.</p>
+</div>
+<div style="position: relative; width: 390px; height: 500px; flex: none; background: #eef0f1; overflow: hidden">
+<button onClick="{{tapMap}}" aria-label="Üres hely a térképen: a legközelebbi mérés megkeresése" style="position: absolute; inset: 0; width: 390px; height: 500px; border: 0; padding: 0; background: transparent; cursor: crosshair"></button>
+<svg width="390" height="500" viewBox="0 0 390 500" aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; font-family: Barlow, sans-serif">
+<g stroke="#ccd1d4" stroke-width="1"><path d="M85 0V500M207 0V500M329 0V500M0 134H390M0 272H390M0 411H390"></path></g>
+<g font-size="13" fill="#4b5258"><text x="90" y="16">16,60° ny.</text><text x="212" y="16">16,55°</text><text x="334" y="16">16,50°</text><text x="6" y="129">28,40° é.</text><text x="6" y="406">28,30°</text></g>
+<sc-if value="{{near.on}}" hint-placeholder-val="{{false}}"><g><line x1="{{near.x}}" y1="{{near.y}}" x2="{{near.tx}}" y2="{{near.ty}}" stroke="#15181b" stroke-width="1.5" stroke-dasharray="4 4"></line><circle cx="{{near.x}}" cy="{{near.y}}" r="7" fill="none" stroke="#15181b" stroke-width="2"></circle></g></sc-if>
+<g fill="#eef0f1" stroke="#15181b" stroke-width="1.5"><circle cx="352" cy="43" r="4.5"></circle><circle cx="342" cy="105" r="4.5"></circle><circle cx="154" cy="180" r="4.5"></circle><circle cx="330" cy="388" r="4.5"></circle></g>
+</svg>
+<sc-for list="{{pts}}" as="p" hint-placeholder-count="8">
+<button onClick="{{p.pick}}" aria-label="{{p.aria}}" style="position: absolute; left: {{p.bx}}px; top: {{p.by}}px; width: {{p.bw}}px; height: {{p.bh}}px; border: 0; padding: 0; background: transparent; cursor: pointer; font-family: Barlow, sans-serif; color: #15181b; text-align: {{p.align}}">
+<span style="display: block; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 23px; line-height: 23px; font-variant-numeric: tabular-nums; color: {{p.color}}">{{p.val}}</span>
+<span style="display: block; font-size: 13px; line-height: 15px; font-weight: 500">{{p.name}}</span>
+</button>
+</sc-for>
+<svg width="390" height="500" viewBox="0 0 390 500" aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+<sc-for list="{{pts}}" as="p" hint-placeholder-count="8"><circle cx="{{p.x}}" cy="{{p.y}}" r="{{p.r}}" fill="{{p.fill}}" stroke="#ffffff" stroke-width="2"></circle></sc-for>
+</svg>
+</div>
+<div style="flex: 1 1 auto; border-top: 1.5px solid #15181b; padding: 14px 20px 12px; display: flex; flex-direction: column; gap: 10px; justify-content: space-between">
+<div aria-live="polite" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
+<div style="min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 19px; font-weight: 600; line-height: 1.2">{{card.title}}</span>
+<span style="font-size: 15px; line-height: 1.4; color: #4b5258">{{card.line}}</span>
+</div>
+<span style="flex: none; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums">{{card.val}}<span style="font-size: 18px; font-weight: 500"> °C</span></span>
+</div>
+<div style="display: flex; gap: 16px; font-size: 14px; color: #4b5258"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 11px; height: 11px; border-radius: 50%; background: #b0105a"></span>mért érték</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #15181b"></span>állomás, nincs betöltött érték</span></div>
+</div>
+<div style="height: 72px; flex: none; border-top: 1.5px solid #15181b; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))">
+<a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 2v18M5 5h4M5 11h4M5 17h4M13 5h6M13 11h6M13 17h6"></path></svg>Völgy</a>
+<a href="Terkep.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600; color: #ffffff; background: #15181b"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="7" r="3"></circle><circle cx="16" cy="5" r="2"></circle><circle cx="14" cy="15" r="3"></circle></svg>Térkép</a>
+<a href="Tenger.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 8c3-4 6-4 9 0s6 4 9 0M2 15c3-4 6-4 9 0s6 4 9 0"></path></svg>Tenger</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { sel: 0, tap: { x: 72, y: 264 } }; }
+renderVals() {
+const S = [
+['El Rincón', 214, '22,6', '12:20', 294, 116, 254, 66, 80, 46, 'center'],
+['El Ratiño', 380, '23,0', '12:40', 227, 188, 238, 160, 90, 40, 'left'],
+['La Suerte', 551, '19,9', '12:30', 227, 209, 238, 202, 80, 40, 'left'],
+['Benijos', 906, '18,5', '12:40', 215, 241, 185, 246, 60, 44, 'center'],
+['Aguamansa', 1065, '15,8', '12:30', 336, 241, 294, 246, 84, 44, 'center'],
+['Palo Blanco', 595, '18,5', '12:40', 141, 221, 62, 214, 72, 40, 'right'],
+['Llanadas', 1075, '15,66', '12:40', 158, 282, 122, 288, 72, 44, 'center'],
+['Icod el Alto', 800, '17,3', '12:30', 54, 209, 14, 158, 80, 44, 'center']
+];
+const { sel, tap } = this.state;
+let near = { on: false, x: 0, y: 0, tx: 0, ty: 0 }, card, cur = sel;
+if (tap) {
+let best = 0, bd = 1e9;
+S.forEach((s, i) => { const d = Math.hypot(s[4] - tap.x, s[5] - tap.y); if (d < bd) { bd = d; best = i; } });
+cur = best; const s = S[best];
+near = { on: true, x: tap.x, y: tap.y, tx: s[4], ty: s[5] };
+card = { title: 'Itt nincs műszer', line: 'Legközelebbi mérés: ' + s[0] + ', ' + (bd * 0.04).toFixed(1).replace('.', ',') + ' km, ' + s[1] + ' m, ' + s[3], val: s[2] };
+} else {
+const s = S[sel];
+card = { title: s[0], line: s[1] + ' m magasan, mérve ' + s[3] + '-kor', val: s[2] };
+}
+return {
+near, card,
+tapMap: (e) => { const b = e.currentTarget.getBoundingClientRect(); this.setState({ tap: { x: Math.round((e.clientX - b.left) * 390 / b.width), y: Math.round((e.clientY - b.top) * 500 / b.height) } }); },
+pts: S.map((s, i) => ({ name: s[0], val: s[2], x: s[4], y: s[5], bx: s[6], by: s[7], bw: s[8], bh: s[9], align: s[10],
+r: i === cur ? 8 : 6, fill: i === cur ? '#15181b' : '#b0105a', color: i === cur ? '#15181b' : '#b0105a', aria: s[0] + ', ' + s[2] + ' fok, ' + s[3], pick: () => this.setState({ sel: i, tap: null }) }))
+};
+}
+}
+</script>
+</body>
+</html>

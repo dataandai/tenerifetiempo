@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Tenger</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#ffffff}a:hover{color:#bfe0f2}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0a3a57; color: #ffffff; font-family: Barlow, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<div style="padding: 24px 20px 12px; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 34px; line-height: 1.05">Két bója, óránként</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.4; color: #c9dfeb">Hullám és vízhőmérséklet, mérve ma {{hour}}-kor</p>
+</div>
+<div style="margin: 0 20px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border: 1.5px solid #ffffff">
+<sc-for list="{{hours}}" as="h" hint-placeholder-count="8"><button onClick="{{h.pick}}" aria-pressed="{{h.on}}" aria-label="{{h.aria}}" style="height: 44px; border: 0; padding: 0; font-family: Barlow, sans-serif; font-size: 16px; font-weight: 600; cursor: pointer; background: {{h.bg}}; color: {{h.fg}}">{{h.label}}</button></sc-for>
+</div>
+<div style="flex: 1 1 auto; padding: 4px 20px 0; display: flex; flex-direction: column">
+<sc-for list="{{buoys}}" as="b" hint-placeholder-count="2">
+<div style="padding: 22px 0 20px; border-bottom: 1px solid #4b7590; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 19px; font-weight: 600">{{b.name}}</h2><span style="font-size: 14px; color: #c9dfeb">{{b.depth}}</span></div>
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 56px; line-height: 0.9; font-variant-numeric: tabular-nums">{{b.hs}}<span style="font-size: 24px; font-weight: 500"> m</span></span><span style="font-size: 14px; color: #c9dfeb">jellemző hullám</span></div>
+<svg width="168" height="72" viewBox="0 0 168 72" role="img" aria-label="{{b.aria}}"><line x1="0" y1="70" x2="168" y2="70" stroke="#c9dfeb" stroke-width="1.5"></line><sc-for list="{{b.bars}}" as="d" hint-placeholder-count="8"><g><line x1="{{d.x}}" y1="70" x2="{{d.x}}" y2="{{d.y}}" stroke="{{d.c}}" stroke-width="2"></line><circle cx="{{d.x}}" cy="{{d.y}}" r="{{d.r}}" fill="{{d.c}}"></circle></g></sc-for></svg>
+</div>
+<div style="display: flex; gap: 24px; font-size: 16px"><span>Legnagyobb <span style="font-weight: 600">{{b.hmax}} m</span></span><span>Víz <span style="font-weight: 600">{{b.temp}} °C</span></span></div>
+</div>
+</sc-for>
+<div style="padding: 20px 0; border-bottom: 1px solid #4b7590; display: flex; justify-content: space-between; align-items: center; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 19px; font-weight: 600">Tengerszint, Santa Cruz</h2><span style="font-size: 14px; line-height: 1.35; color: #c9dfeb">12:26, a műszer saját nullpontjától</span></div>
+<span style="flex: none; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 32px">2,026<span style="font-size: 18px; font-weight: 500"> m</span></span>
+</div>
+<p style="margin: auto 0; font-size: 16px; line-height: 1.45"><span style="font-weight: 600">Az északi part előtt nincs bója.</span> Puerto de la Cruz hullámzására ezért nem mutatunk számot.</p>
+</div>
+<div style="height: 72px; flex: none; border-top: 1.5px solid #ffffff; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))">
+<a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 2v18M5 5h4M5 11h4M5 17h4M13 5h6M13 11h6M13 17h6"></path></svg>Völgy</a>
+<a href="Terkep.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="7" r="3"></circle><circle cx="16" cy="5" r="2"></circle><circle cx="14" cy="15" r="3"></circle></svg>Térkép</a>
+<a href="Tenger.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600; color: #0a3a57; background: #ffffff"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 8c3-4 6-4 9 0s6 4 9 0M2 15c3-4 6-4 9 0s6 4 9 0"></path></svg>Tenger</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { k: 7 }; }
+renderVals() {
+const k = this.state.k, f = (x, n) => x.toFixed(n).replace('.', ',');
+const B = [
+{ name: 'Santa Cruz', depth: 'kikötő előtt, 56 m víz', n: 1, hs: [1.24,1.2,1.43,2.03,2.44,2.4,2.56,2.39], hm: [1.8,2.09,2.22,3.26,4.08,3.63,3.71,4.2], t: [21.3,21.2,21.2,21.2,21.2,21.2,21.2,21.2] },
+{ name: 'Tenerife Sur', depth: 'déli part, 710 m víz', n: 2, hs: [0.59,0.7,1.17,1.41,1.41,1.76,1.64,1.64], hm: [1.03,0.97,1.94,2.28,2.16,2.44,2.56,2.72], t: [22.2,22.11,22.17,22.11,22.14,22.11,22.1,22.09] }
+];
+const hh = i => String(i + 5).padStart(2, '0') + ':00';
+return {
+hour: hh(k),
+hours: B[0].hs.map((_, i) => ({ label: String(i + 5), aria: hh(i), on: i === k, bg: i === k ? '#ffffff' : 'transparent', fg: i === k ? '#0a3a57' : '#ffffff', pick: () => this.setState({ k: i }) })),
+buoys: B.map(b => ({ name: b.name, depth: b.depth, hs: f(b.hs[k], 2), hmax: f(b.hm[k], 2), temp: f(b.t[k], b.n),
+aria: 'Óránkénti hullámmagasság 5 és 12 óra között: ' + b.hs.map(x => f(x, 2)).join(', ') + ' méter',
+bars: b.hs.map((x, i) => ({ x: 10 + i * 21, y: +(70 - x * 24).toFixed(1), r: i === k ? 6 : 3.5, c: i === k ? '#ffffff' : '#7fb8d6' })) }))
+};
+}
+}
+</script>
+</body>
+</html>

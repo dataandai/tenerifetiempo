@@ -1,0 +1,38 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+.vscode/settings.json
+*.pem
+*.p12
+*.key
+
+# Python and frontend artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/
+dist/
+playwright-report/
+test-results/
+
+# Local runtime data only. Keep source folders and sanitized fixtures visible.
+/.local/
+/runtime/
+/backups/
+/checkpoints/
+/volumes/
+/raw-data/
+*.dump
+*.log
+.DS_Store
+Thumbs.db

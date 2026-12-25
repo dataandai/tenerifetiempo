@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Völgy, magasság szerint</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#15181b}a:hover{color:#b0105a}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #ffffff; color: #15181b; font-family: Barlow, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<div style="padding: 24px 20px 12px; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 34px; line-height: 1.05">Orotava-völgy</h1>
+<p style="margin: 0; font-size: 15px; line-height: 1.4; color: #4b5258">8 állomás léghőmérséklete, saját mérési idővel</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0 20px 12px; border: 1.5px solid #15181b">
+<sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
+<button onClick="{{m.pick}}" aria-pressed="{{m.on}}" style="height: 44px; border: 0; font-family: Barlow, sans-serif; font-size: 16px; font-weight: 600; cursor: pointer; background: {{m.bg}}; color: {{m.fg}}">{{m.label}}</button>
+</sc-for>
+</div>
+<div style="flex: 1 1 auto; display: flex; padding: 0 20px 0 14px">
+<svg width="92" height="520" viewBox="0 -8 92 520" role="img" aria-label="Magassági skála 0 és 1200 méter között, az állomások valódi magasságával" style="flex: none; font-family: Barlow, sans-serif">
+<line x1="46" y1="0" x2="46" y2="496" stroke="#15181b" stroke-width="1.5"></line>
+<g stroke="#15181b" stroke-width="1.5"><line x1="38" y1="0" x2="46" y2="0"></line><line x1="38" y1="124" x2="46" y2="124"></line><line x1="38" y1="248" x2="46" y2="248"></line><line x1="38" y1="372" x2="46" y2="372"></line><line x1="38" y1="496" x2="46" y2="496"></line></g>
+<g font-size="13" fill="#4b5258" text-anchor="end"><text x="34" y="5">1200</text><text x="34" y="129">900</text><text x="34" y="253">600</text><text x="34" y="377">300</text><text x="34" y="500">0 m</text></g>
+<g stroke="#b0105a" stroke-width="1.5" fill="none"><path d="M46 51.7L88 31"></path><path d="M46 55.8L88 93"></path><path d="M46 121.5L88 155"></path><path d="M46 165.3L88 217"></path><path d="M46 250.1L88 279"></path><path d="M46 268.3L88 341"></path><path d="M46 338.9L88 403"></path><path d="M46 407.5L88 465"></path></g>
+<g fill="#b0105a"><circle cx="46" cy="53.7" r="5"></circle><circle cx="46" cy="121.5" r="4"></circle><circle cx="46" cy="165.3" r="4"></circle><circle cx="46" cy="250.1" r="4"></circle><circle cx="46" cy="268.3" r="4"></circle><circle cx="46" cy="338.9" r="4"></circle><circle cx="46" cy="407.5" r="4"></circle></g>
+</svg>
+<div style="flex: 1 1 auto; min-width: 0; padding-top: 8px; display: flex; flex-direction: column">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<div style="height: 62px; box-sizing: border-box; border-bottom: 1px solid #d5d9dc; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 4px">
+<div style="min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<sc-if value="{{r.link}}" hint-placeholder-val="{{false}}"><a href="Allomas.dc.html" style="font-size: 17px; font-weight: 600; line-height: 1.2; padding: 6px 0 2px; text-decoration: underline; text-underline-offset: 3px">{{r.name}}</a></sc-if>
+<sc-if value="{{r.plain}}" hint-placeholder-val="{{true}}"><span style="font-size: 17px; font-weight: 600; line-height: 1.2">{{r.name}}</span></sc-if>
+<span style="font-size: 14px; color: #4b5258; line-height: 1.3">{{r.alt}} m, {{r.time}}</span>
+</div>
+<span style="flex: none; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; font-size: 32px; font-variant-numeric: tabular-nums">{{r.val}}<span style="font-size: 17px; font-weight: 500"> °C</span></span>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="height: 72px; flex: none; border-top: 1.5px solid #15181b; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))">
+<a href="Main.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600; color: #ffffff; background: #15181b"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 2v18M5 5h4M5 11h4M5 17h4M13 5h6M13 11h6M13 17h6"></path></svg>Völgy</a>
+<a href="Terkep.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="7" r="3"></circle><circle cx="16" cy="5" r="2"></circle><circle cx="14" cy="15" r="3"></circle></svg>Térkép</a>
+<a href="Tenger.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 14px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 8c3-4 6-4 9 0s6 4 9 0M2 15c3-4 6-4 9 0s6 4 9 0"></path></svg>Tenger</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { mode: 'now' }; }
+renderVals() {
+const mode = this.state.mode;
+const data = [
+['Llanadas', 1075, ['15,66', '12:40'], ['10,26', '00:30'], ['16,1', '10:30']],
+['Aguamansa', 1065, ['15,8', '12:30'], ['7,9', '06:20'], ['15,8', '12:30']],
+['Benijos', 906, ['18,5', '12:40'], ['10,2', '04:50'], ['19,3', '10:40']],
+['Icod el Alto', 800, ['17,3', '12:30'], ['11,6', '04:20'], ['18,5', '10:40']],
+['Palo Blanco', 595, ['18,5', '12:40'], ['13,0', '06:20'], ['19,4', '12:10']],
+['La Suerte', 551, ['19,9', '12:30'], ['13,6', '06:10'], ['20,4', '10:40']],
+['El Ratiño', 380, ['23,0', '12:40'], ['14,7', '08:00'], ['23,8', '11:50']],
+['El Rincón', 214, ['22,6', '12:20'], ['14,3', '07:40'], ['23,9', '10:40']]
+];
+const col = { now: 2, min: 3, max: 4 }[mode];
+return {
+modes: [['now', 'Most'], ['min', 'Mai min.'], ['max', 'Mai max.']].map(([id, label]) => ({
+label, on: mode === id, bg: mode === id ? '#15181b' : '#ffffff', fg: mode === id ? '#ffffff' : '#15181b',
+pick: () => this.setState({ mode: id })
+})),
+rows: data.map(d => ({ name: d[0], alt: d[1], val: d[col][0], time: d[col][1], link: d[0] === 'El Rincón', plain: d[0] !== 'El Rincón' }))
+};
+}
+}
+</script>
+</body>
+</html>
