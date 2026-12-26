@@ -109,10 +109,13 @@ Leállítás: `docker compose --profile core stop`. A `down -v` a gyűjtött ada
 ## Ha elakad a Kafka–Flink-út
 
 ```
-uv run python -m tenerife.messaging.relay status       # vár, elküldve de hiányos, legrégebbi
+uv run python -m tenerife.messaging.relay status       # várakozó, félretett, hiányos, legrégebbi, utolsó haladás
 uv run python -m tenerife.messaging.relay resend 60    # 60 percnél régebben elküldött, hiányos válaszok újra
+uv run python -m tenerife.messaging.relay release      # félretett válaszok újra, egy azonosítóval csak az az egy
 docker compose logs job --tail 20                      # miből indult újra a feladat
 ```
+
+Ha a Kafka egy választ visszautasít, az egyre ritkábban próbálkozik (10 másodperctől 15 percig), a többi közben halad. Ha a hiba biztosan magában az üzenetben van, a 8. próbálkozás után félreteszi (`parked`), és a `status` 1-es kóddal lép ki. Ha a Kafka egésze nem érhető el, egyik válasznak sem számol próbálkozást. Az okot az `outbox.last_error` mutatja, a `release` az eredeti azonosítókkal küld újra.
 
 Az ismételt küldésnek nincs kettős hatása. A feladatot a `job` konténer tartja életben. Adott checkpointból vagy (`none`) a legrégebbi üzenettől így indítható, leállított `job` konténer és feladat mellett:
 
@@ -129,6 +132,16 @@ uv run python -m tenerife.storage.replay copy
 # relay és sink a céladatbázissal, amíg a relay status 0 várakozót mutat
 uv run python -m tenerife.storage.replay compare       # 0-s kilépési kód: nincs eltérés
 ```
+
+A két oldalon ugyanazoknak a válaszoknak kell lenniük. Ha a forrás a másolás óta tovább gyűjtött, a `responses` sor eltérést jelez: ilyenkor forrásnak egy mentésből visszaállított adatbázist használj.
+
+## Ellenőrzés: egyezik-e a ledger a tárolt válaszokkal
+
+```
+uv run python -m tenerife.storage.verify               # csak olvas, eltérésenként egy JSON-sor
+```
+
+Megtalálja, ha egy régi programváltozat hibás üzenetet fogadott el. Nem javít, a talált eltérésről ember dönt.
 
 ## Mentés
 
@@ -154,6 +167,14 @@ docker compose --profile core exec -T postgres psql -U postgres -c "REVOKE ALL O
 
 Az utolsó sor kell: az adatbázisszintű jogokat a mentés nem viszi át, nélküle bármely szerepkör csatlakozhat.
 
+**Minden visszaállítás után, az API indítása előtt új korszak kell** (tulajdonosi szerepkör, a visszaállított adatbázis címével):
+
+```
+TENERIFE_MIGRATION_URL=… uv run python -m tenerife.storage.epoch "visszaállítva a … mentésből"
+```
+
+Ebből tudják a telefonok, hogy az alacsonyabb verziószám most szándékos. Más adatbázisba vagy szerverre töltött mentésnél az API 503-at ad (`restored_database_needs_new_epoch`), amíg ez el nem készül. Lemezképből vagy pillanatképből ugyanarra a szerverre visszaállítva ezt nem veszi észre, ott a parancs elhagyása néma hiba: a telefonok a régi állapotot mutatják, amíg az el nem avul. A szerver órájának pontosnak kell lennie.
+
 ## Ellenőrzés: nézet újraépítése
 
 A ledgerből új sémába építi a nézetet, és összeveti az élővel. Az élő nézetet csak olvassa. Nulla eltérésnél a kilépési kód 0.
@@ -167,3 +188,5 @@ A séma megmarad vizsgálatra. Minden futáshoz új név kell.
 ## Migráció
 
 Visszafelé nincs automatikus út, mert a ledger törlése adatvesztés. Migráció előtt ments, hiba esetén a mentést állítsd vissza külön adatbázisba.
+
+**M4.5, 0007 és 0008:** csak új oszlopok és egy új tábla. Sorrend: gyűjtő, relay, sink és API leállítása, mentés, `uv run alembic upgrade head`, `verify`, indítás. Az új program a régi sémával nem indul el. Visszaút: a régi program az új sémával is működik, mert a bővítést nem ismeri, ezért a séma maradhat.

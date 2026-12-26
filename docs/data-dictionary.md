@@ -11,17 +11,17 @@ A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációkban](../back
 | `assertion` | A forrás egy egyedi állítása egy időpontról | `value_text` a forrás szövege, `value_number` ugyanaz összehasonlításhoz. `revision` csak valódi forrásverzió |
 | `decision` | Egy időpont üzleti állapotának változása | `seq`: folyamonkénti helyi sorszám, a forrás igazságáról nem mond semmit. `rule_version` |
 | `decision_evidence` | A döntéskor ismert állítások | Csak állapotváltozáskor keletkezik. Az összes bizonyíték: `assertion` és `source_row` |
-| `anomaly` | Ismert `event_id` más tartalommal | Az első tartalom marad érvényben, a második itt látszik |
+| `anomaly` | Ismert `event_id` más tartalommal | Az első tartalom marad érvényben, a második itt látszik. Az M4.5 óta a sink ezt már korábban elutasítja, új sor csak programhibából keletkezhet |
 | `receipt` | Egy HTTP-próbálkozás. Teljes válasznál státusz és törzs, különben a `failure` oka |
 | `reconciliation` | Egy lezárt ablak összevetése a forrás friss válaszával. `before`/`after`: a válasz tárolása előtti és utáni eltérések időpontjai, `equal` csak darabszám |
-| `rejected_message` | A `results.v1` egy használhatatlan üzenete: rossz séma vagy ismeretlen válasz. `reason`, `payload` és a Kafka-pozíció |
+| `rejected_message` | A `results.v1` egy használhatatlan üzenete: rossz séma, ismeretlen válasz, vagy nem az van benne, ami a tárolt válaszban (`not what the response says`, az eltérő mezők nevével). `reason`, `payload` és a Kafka-pozíció |
 | `raw_body` | Egy eredeti választörzs bájtra pontosan. Azonos törzs egyszer van meg, a `receipt` sorok külön maradnak |
 
 ## `queue`
 
 | Tábla | Egy sor jelentése |
 |---|---|
-| `outbox` | Egy eltárolt válasz feldolgozási feladata. Üres `sent_at` és `result`: vár. Csak `sent_at`: a Kafkában van. `delivered`: minden sora a ledgerben van. `unusable`: a teljes válasz értelmezhetetlen, az ok a `detail` mezőben |
+| `outbox` | Egy eltárolt válasz feldolgozási feladata. Üres `sent_at` és `result`: vár. Csak `sent_at`: a Kafkában van. `delivered`: a tárolt válasz minden sora a válasz szerinti tartalommal a ledgerben van, tényként, hiányként vagy karanténban. `attempts`, `last_error`: a küldés visszautasításai. `next_try_at`: addig vár, `infinity`: félretéve, emberi döntésre vár. `unusable`: a teljes válasz értelmezhetetlen, az ok a `detail` mezőben |
 | `watch` | Egy gyűjtendő folyam: állomás, mérés, ütem, kezdőnap. A `sensor` és `unit` a katalógusból jön, naponta ellenőrizve |
 | `task` | Egy elvégzendő lekérés: `catalogue`, `live`, `backfill` vagy `audit` (napi ismételt ellenőrzés). `generation`: hányadik bérlet, régi bérlő nem zárhatja le |
 | `quota` | Szolgáltatónként a következő engedélyezett kérés ideje és az esetleges szünet oka |
@@ -31,6 +31,7 @@ A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációkban](../back
 | Tábla | Egy sor jelentése |
 |---|---|
 | `observation` | Egy mérési időpont érvényes állapota. `withdrawn` és `conflict` mellett nincs érték |
+| `epoch` | Egyetlen sor: az adatbázis korszaka. Visszaállítás után új kell, lásd a [runbookot](runbook.md) |
 | `stream_head` | Folyamonként egy sor: utolsó `seq`, legfrissebb mérési idő. Ennek sorzára sorosítja az írókat |
 
 `observed_at` a forrás szerinti mérési idő. `recorded_at` a helyi rögzítés ideje, nem a commité. Minden időpont UTC.
@@ -40,6 +41,7 @@ A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációkban](../back
 - „Mi érvényes most?” → `projection.observation`
 - „Mit mutattunk az N. döntés után?” → `known_at(stream, N)`, csak a `decision` táblából
 - „Melyik sorból jött a szám?” → `python -m tenerife.trace AZONOSÍTÓ`
+- „Egyezik a ledger a tárolt válaszokkal?” → `python -m tenerife.storage.verify`
 - „Egyezik a forrással?” → `python -m tenerife.storage.audit`
 
 ## Egyeztetési kategóriák
@@ -52,8 +54,9 @@ Az ablak minden időpontja pontosan egybe kerül: `equal`, `different`, `local_m
 - `received_at`: mikor érkezett meg először az elfogadott állítás. Konfliktusnál üres.
 - `freshness`: `fresh` 30 percig, `older` 3 óráig, utána `expired`, jövőbeli mérésnél `time_error`. Az utolsó kettőnél nincs szám, a mérési idő megmarad.
 - `source_empty_at`: a forrásnak van későbbi sora, de érték nélkül.
-- `projection_version`: csak ugyanazon a folyamon belül hasonlítható össze.
+- `projection_version`: csak ugyanazon a folyamon és korszakon belül hasonlítható össze.
+- `projection_epoch`: az adatbázis korszaka. A nagyobb az újabb, és minden korábbit felvált.
 - `latest`: mérésenként a legutóbb mért folyam. Lecserélt szenzor régi folyama nem látszik.
 - `history`: egy folyam `[from, to)` ablaka, alapból a mai kanári nap, legfeljebb 8 nap. `points`: minden döntés, a konfliktus is. `missing`: a tízperces rács üres időpontjai, `source_empty` (a forrás sora üres) vagy `not_received`. Az utolsó 30 percet csak akkor számítja hiánynak, ha későbbi sor már van.
 - `lowest`, `highest`: az ablak mért szélsőértéke a saját idejével, egyezésnél a legkorábbi. `complete` hamis, ha bármely várt időpontnak nincs értéke.
-- `clock_proven` hamis: az állomás órája nem igazolt, nem gyűjtjük.
+- `clock_proven` hamis: az állomás órája nem igazolt, nem gyűjtjük. Ha korábban igazolt volt, a régi mérései sem jelennek meg, ahogy a katalógusból kikerült műszeré sem. A bizonyíték megmarad, az `observations/{id}` kiadja.

@@ -2,14 +2,14 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0–M4 kész · M5 következik |
-| Következő ellenőrzés | [R1](review/R1.md), [R2](review/R2.md), [R3](review/R3.md) és [R4](review/R4.md) átadható. Külső review még nincs, az R0-é sem |
+| Mérföldkő | M0–M4 kész · M4.5 (külső review javításai) kész, utóellenőrzésre vár |
+| Következő ellenőrzés | Az [M4.5 válasz](review/EXTERNAL-R3-RESPONSE.md) független utóellenőrzése. [R1](review/R1.md) és [R2](review/R2.md) külön review-t még nem kapott |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
-| Ellenőrzött kódverzió | Az M4b–c commit, lásd `git log` |
-| Utolsó futás | 2026-12-26: 214 alap-, 134 adatbázis-, 44 felület- és 26 böngészős teszt PASS, ruff, mypy és tsc hibátlan. A 17 Kafka–Flink-teszt az M3 commiton futott |
-| Legnagyobb nyitott kérdés | Az R3 a legfontosabb külső ellenőrzés, és még nem történt meg |
-| Következő művelet | M5: második hálózat, Tenger, mentés és átadás |
+| Ellenőrzött kódverzió | `bd9559a` |
+| Utolsó futás | 2026-12-26: 221 alap-, 189 adatbázis-, 19 Kafka–Flink-, 66 felület- és 28 böngészős teszt PASS, ruff, mypy és tsc hibátlan |
+| Legnagyobb nyitott kérdés | Megőrzési szabály: a tervezett ütem kb. 815 MB/nap a PostgreSQL-ben |
+| Következő művelet | A fejlesztői adatbázis migrálása (0007, 0008), utóellenőrzés, majd M5 Ádám jóváhagyásával |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -31,7 +31,9 @@
 
 **M4b–c:** szigettérkép mind a 68 állomással, beépített OpenStreetMap-partvonallal, külső kérés nélkül. Telepíthető, hálózat nélkül is indul, az API válaszait a service worker nem tárolja. Az 51 további igazolt állomás hőmérője 30 percenként gyűlik. Élő egyezés 58/58. Határok és kérdések: [R4](review/R4.md). Nyitott: a völgyön kívüli többi szenzor lekérése az oldal megnyitásakor.
 
-**Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden lekérés bizonyítékként tárolja a nap összes sorát, 367 bájt/sor, a tervezett ütemmel kb. 270 MB/nap, a napi egyeztetéssel további kb. 50 MB (számított). Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
+**M4.5:** a review két P0 és négy P1 tétele valós volt, mind javítva. A sink csak a tárolt válasszal egyező sort fogad el ([ADR-004](review/ADR-004.md)), egy elakadt válasz nem tartja fel a többit, visszaállítás után új adatbázis-korszak kell, és használhatatlan állomás régi száma sehol sem látszik. 256 korábbi válasz 64 167 sora utólag ellenőrizve, 0 eltérés. **A program a 0008-as sémát várja, a fejlesztői adatbázis még 0006-os.**
+
+**Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden élő lekérés két nap összes sorát tárolja bizonyítékként. Mért arányból kb. 815 MB/nap a PostgreSQL-ben, a Kafkában 7 nap alatt kb. 16 GB. A korábbi 320 MB/nap téves volt. Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
 **Döntések, amelyeket a DATA.md nem írt elő pontosan:**
 
