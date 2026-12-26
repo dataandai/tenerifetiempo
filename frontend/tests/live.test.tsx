@@ -50,8 +50,9 @@ test("an earlier answer is no step, versions of other streams say nothing", () =
   });
   const held = answer("2026-01-15T12:25:00Z", 1, 5);
   expect(isStep(answer("2026-01-15T12:26:00Z", 1, 5), held)).toBe(true);
-  // The database was restored from a backup: later, with lower versions.
-  expect(isStep(answer("2026-01-15T12:26:00Z", 1, 3), held)).toBe(true);
+  // Later, with lower versions. Only a new epoch may do that, see restore.test.tsx.
+  expect(isStep(answer("2026-01-15T12:26:00Z", 1, 3), held)).toBe(false);
+  expect(isStep({ ...answer("2026-01-15T12:26:00Z", 1, 3), projection_epoch: 1 }, held)).toBe(true);
   expect(isStep(answer("2026-01-15T12:24:00Z", 1, 4), held)).toBe(false);
   expect(isStep(answer("2026-01-15T12:24:00Z", 1, 5), held)).toBe(false);
   expect(isStep(answer("2026-01-15T12:24:00Z", 1, 6), held)).toBe(true);

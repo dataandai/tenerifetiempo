@@ -2,7 +2,7 @@ import { type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from "r
 import { type Latest, type Snapshot, type Station, snapshotUrl } from "./api";
 import coast from "./coast.json";
 import { altitudeText, timeText, valueText } from "./format";
-import { current } from "./freshness";
+import { current, unusable } from "./freshness";
 import { distanceText, grouped, metresBetween, type Place, toPlace, toPlane, type XY } from "./geo";
 import { useLive } from "./live";
 import { Notice, Source } from "./Notice";
@@ -57,7 +57,9 @@ export function MapPage() {
     () =>
       (live.data?.stations ?? []).map(({ station, latest }) => {
         const place = { lat: Number(station.latitude), lon: Number(station.longitude) };
-        return { station, latest, place, ...toPlane(place) };
+        // Here once for the marker, the count, the lists and the nearest one.
+        const known = unusable(station, "TEMP") === null ? latest : null;
+        return { station, latest: known, place, ...toPlane(place) };
       }),
     [live.data],
   );
@@ -428,10 +430,9 @@ function Card({ choice, sites, now }: { choice: Choice | null; sites: Site[]; no
 
 function Line({ site: { station, latest }, now }: { site: Site; now: number | null }) {
   const shown = latest && current(latest, now);
-  let reason = "nincs betöltött mérés";
-  if (!station.sensors.includes("TEMP")) reason = "nincs hőmérője";
-  else if (!station.clock_proven) reason = "az órája nem igazolt";
-  else if (shown?.kind === "none") reason = shown.reason;
+  const reason =
+    unusable(station, "TEMP") ??
+    (shown?.kind === "none" ? shown.reason : "nincs betöltött mérés");
   return (
     <>
       <span className="where">

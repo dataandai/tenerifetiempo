@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { type Latest, type Station, type Today, type Valley, valleyUrl } from "./api";
 import { altitudeText, timeText } from "./format";
-import { current } from "./freshness";
+import { current, unusable } from "./freshness";
 import { useLive } from "./live";
 import { Notice, Source } from "./Notice";
 import { Value } from "./Value";
@@ -54,7 +54,11 @@ export function ValleyPage() {
   const live = useLive<Valley>(valleyUrl);
   const [mode, setMode] = useState<Mode>("now");
   const rows = live.data?.stations ?? [];
-  const cells = rows.map((row) => cell(mode, row.latest, row.today, live.now));
+  const cells = rows.map((row): Cell => {
+    const reason = unusable(row.station, "TEMP");
+    if (reason !== null) return { value: null, at: null, notes: [reason] };
+    return cell(mode, row.latest, row.today, live.now);
+  });
   return (
     <main className="page">
       <header className="title">

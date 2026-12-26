@@ -11,7 +11,7 @@ from test_collect_db import NOW, WORK, one
 from test_integrity_db import day, status, store
 
 from tenerife.ingestion.http import Attempt
-from tenerife.messaging import relay
+from tenerife.messaging import contract, relay
 from tenerife.messaging.relay import relay_next
 from tenerife.storage import outbox
 from tenerife.storage.ledger import connect
@@ -136,7 +136,7 @@ def test_an_unclear_refusal_is_repeated_for_ever_but_rarely(db: Database) -> Non
 def test_a_response_that_cannot_be_turned_into_messages_does_not_stop_the_relay(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    broker, original = Broker(), relay.raw_messages
+    broker, original = Broker(), contract.raw_messages
 
     def fails(work, *rest):  # type: ignore[no-untyped-def]
         if work["station"] == "1":

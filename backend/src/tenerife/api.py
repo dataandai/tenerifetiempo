@@ -8,7 +8,7 @@ Needs the app role's URL in TENERIFE_DATABASE_URL. Listens on 127.0.0.1 only.
 import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
@@ -22,7 +22,7 @@ from pydantic import AwareDatetime
 from tenerife.domain.times import CANARY, day_bounds
 from tenerife.providers import cabildo
 from tenerife.providers.stations import CATALOGUED_ON, OROTAVA, STATIONS, Station
-from tenerife.storage import read
+from tenerife.storage import epoch, read
 from tenerife.storage.tasks import clock
 
 # Even a mistake in a query cannot write or run for long.
@@ -61,6 +61,7 @@ class ValleyStation:
 @dataclass(frozen=True, slots=True)
 class Valley:
     as_of: datetime
+    projection_epoch: int
     measurement: str
     stations: list[ValleyStation]
 
@@ -74,6 +75,7 @@ class MapStation:
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     as_of: datetime
+    projection_epoch: int
     measurement: str
     stations: list[MapStation]
 
@@ -84,13 +86,28 @@ class StationLatest:
 
     station: Station
     as_of: datetime
+    projection_epoch: int
     measurements: list[read.Latest]
+
+
+@dataclass(frozen=True, slots=True)
+class StationHistory(read.History):
+    projection_epoch: int
+
+
+def usable(station: Station, measurement: str) -> bool:
+    """Whether what the ledger holds may be shown as this station's measurement now.
+
+    By the present catalogue and clock list, not by those at the time of collection.
+    The evidence itself stays, see /observations.
+    """
+    return station.clock_proven and measurement in station.sensors
 
 
 def _temperatures(
     connection: Connection, as_of: datetime, stations: list[Station]
 ) -> dict[str, read.Latest]:
-    ids = [station.station for station in stations]
+    ids = [station.station for station in stations if usable(station, "TEMP")]
     found = read.latest(connection, cabildo.PROVIDER, as_of, ids, "TEMP")
     return {station: latest for station, (latest,) in found.items()}
 
@@ -136,6 +153,10 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         # No detail: the message may name the server and the role.
         return JSONResponse({"detail": "database_unavailable"}, 503)
 
+    @app.exception_handler(epoch.StaleEpoch)
+    def restored(_: Request, __: Exception) -> Response:
+        return JSONResponse({"detail": "restored_database_needs_new_epoch"}, 503)
+
     @app.get("/api/v1/stations")
     def stations() -> Catalogue:
         return Catalogue(cabildo.PROVIDER, CATALOGUED_ON, list(STATIONS.values()))
@@ -146,7 +167,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         response.headers["Cache-Control"] = "no-store"
         rows = []
         with pool.connection() as connection, connection.transaction():
-            as_of = now(connection)
+            as_of, generation = now(connection), epoch.current(connection)
             found = _temperatures(connection, as_of, OROTAVA)
             for station in OROTAVA:
                 latest = found.get(station.station)
@@ -157,7 +178,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
                         today(connection, as_of, latest, station.station) if latest else None,
                     )
                 )
-        return Valley(as_of, "TEMP", rows)
+        return Valley(as_of, generation, "TEMP", rows)
 
     @app.get("/api/v1/map/snapshot")
     def snapshot(response: Response) -> Snapshot:
@@ -165,10 +186,10 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         response.headers["Cache-Control"] = "no-store"
         stations = list(STATIONS.values())
         with pool.connection() as connection, connection.transaction():
-            as_of = now(connection)
+            as_of, generation = now(connection), epoch.current(connection)
             found = _temperatures(connection, as_of, stations)
         rows = [MapStation(station, found.get(station.station)) for station in stations]
-        return Snapshot(as_of, "TEMP", rows)
+        return Snapshot(as_of, generation, "TEMP", rows)
 
     @app.get("/api/v1/stations/{station}/history")
     def history(
@@ -177,7 +198,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         response: Response,
         start: Annotated[AwareDatetime | None, Query(alias="from")] = None,
         end: Annotated[AwareDatetime | None, Query(alias="to")] = None,
-    ) -> read.History:
+    ) -> StationHistory:
         """Without ``from`` and ``to``: today in the Canaries."""
         response.headers["Cache-Control"] = "no-store"
         if (start is None) != (end is None):
@@ -185,7 +206,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         if start is not None and end is not None and not start < end <= start + LONGEST:
             raise HTTPException(422, "window_empty_or_too_long")
         with pool.connection() as connection, connection.transaction():
-            as_of = now(connection)
+            as_of, generation = now(connection), epoch.current(connection)
             if start is None or end is None:
                 window = day_bounds(as_of.astimezone(CANARY).date())
             else:
@@ -195,7 +216,8 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
             )
         if found is None:
             raise HTTPException(404, "unknown_stream")
-        return found
+        parts = {field.name: getattr(found, field.name) for field in fields(found)}
+        return StationHistory(**parts, projection_epoch=generation)
 
     @app.get("/api/v1/stations/{station}/latest")
     def latest(
@@ -204,12 +226,14 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         # A stored copy would keep its old freshness for ever.
         response.headers["Cache-Control"] = "no-store"
         with pool.connection() as connection, connection.transaction():
-            as_of = now(connection)
+            as_of, generation = now(connection), epoch.current(connection)
             found = read.station_latest(connection, cabildo.PROVIDER, station, as_of)
         if station not in STATIONS:
             raise HTTPException(404, "unknown_station")
+        known = STATIONS[station]
+        found = [latest for latest in found if usable(known, latest.measurement)]
         # Nothing collected yet, or its clock is not proven: known, but without a number.
-        return StationLatest(STATIONS[station], as_of, found)
+        return StationLatest(known, as_of, generation, found)
 
     @app.get("/api/v1/observations/{observation_id}")
     def observation(observation_id: str, response: Response) -> read.Observation:

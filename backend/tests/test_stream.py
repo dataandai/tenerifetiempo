@@ -510,9 +510,16 @@ def test_replay_in_another_database_gives_the_same_result(
         assert replay.copy_input(c, copy)["queue.outbox"] == 3
         with pytest.raises(ValueError, match="not empty"):
             replay.copy_input(c, copy)
-        assert replay.compare(c, copy)["projection"][1] > 0
+        assert replay.compare(c, copy).subjects["projection"].lost > 0
         send_all(copy, sender)
         drain(copy, source)
-        assert replay.compare(c, copy) == {"source rows": (12, 0, 0), "projection": (6, 0, 0)}
+        report = replay.compare(c, copy)
+        assert report.same, report
+        assert {name: s.rows for name, s in report.subjects.items()} == {
+            "responses": 3, "results": 3, "source rows": 12, "facts": 7,
+            "projection": 6, "stream heads": 1,
+        }  # fmt: skip
         copy.execute("UPDATE projection.observation SET value_text = '9' WHERE value_text = '37.0'")
-        assert replay.compare(c, copy)["projection"] == (6, 1, 1)
+        changed = replay.compare(c, copy)
+        assert not changed.same
+        assert (changed.subjects["projection"].lost, changed.subjects["projection"].extra) == (1, 1)

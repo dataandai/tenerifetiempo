@@ -14,6 +14,7 @@ from collections import Counter
 from collections.abc import Iterator
 
 from psycopg import Connection
+from psycopg.pq import TransactionStatus
 
 from tenerife.messaging import contract
 from tenerife.providers.cabildo import ResponseError
@@ -25,8 +26,10 @@ type Finding = dict[str, str | int]
 
 def verify(connection: Connection, summary: Counter[str]) -> Iterator[Finding]:
     """Every difference, from one snapshot. ``summary`` is filled on the way."""
+    outer = connection.info.transaction_status != TransactionStatus.IDLE
     with connection.transaction():
-        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        if not outer:  # otherwise the caller has chosen the snapshot
+            connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         accounted = 0
         with connection.cursor("responses") as responses:
             responses.itersize = 20  # bodies: only a few in memory at once

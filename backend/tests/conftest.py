@@ -12,6 +12,9 @@ from alembic import command
 from alembic.config import Config
 from psycopg import sql
 
+from tenerife.storage.epoch import renew
+from tenerife.storage.ledger import connect
+
 # compose.test.yaml. The password is not a secret: that server holds nothing.
 SERVER = os.environ.get("TENERIFE_TEST_SERVER", "127.0.0.1:55433")
 ADMIN_URL = f"postgresql://postgres:test-only@{SERVER}/postgres"
@@ -42,6 +45,12 @@ def _create(name: str, template: str) -> None:
         )
 
 
+def _own_epoch(database: Database) -> None:
+    """A copy of the template is a restored database, as far as the API can see."""
+    with connect(database.owner) as owner:
+        renew(owner, "test")
+
+
 def _drop(name: str) -> None:
     with psycopg.connect(ADMIN_URL, autocommit=True) as admin:
         admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
@@ -62,6 +71,7 @@ def migrated() -> Iterator[Database]:
 def db(migrated: Database) -> Iterator[Database]:
     database = Database(f"test_{uuid4().hex}")
     _create(database.name, migrated.name)
+    _own_epoch(database)
     yield database
     _drop(database.name)
 
@@ -70,5 +80,6 @@ def db(migrated: Database) -> Iterator[Database]:
 def other_db(migrated: Database) -> Iterator[Database]:
     database = Database(f"test_{uuid4().hex}")
     _create(database.name, migrated.name)
+    _own_epoch(database)
     yield database
     _drop(database.name)

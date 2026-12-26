@@ -18,7 +18,8 @@ export function Notice({ live }: { live: Live<{ as_of: string }> }) {
   if (!live.failed) return null;
   return (
     <p className="notice" role="status">
-      Nincs kapcsolat. Utolsó frissítés: {timeText(Date.parse(live.data.as_of), live.now)}
+      Nincs kapcsolat. Utolsó frissítés: {timeText(Date.parse(live.data.as_of), live.now)}. Az
+      állomások állapota is akkori.
     </p>
   );
 }

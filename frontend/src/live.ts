@@ -10,6 +10,11 @@ const PREFIX = "tenerife:1:";
 
 export interface Answer {
   as_of: string;
+  /**
+   * The generation of the database. A restore starts a later one, in which the
+   * versions begin lower again. Missing in answers from before 2026-12-26.
+   */
+  projection_epoch?: number;
 }
 
 interface Held<T> {
@@ -44,10 +49,15 @@ function versions(data: unknown, found = new Map<number, number>()): Map<number,
   return found;
 }
 
-/** An answer from an earlier moment must not replace a later one. */
+const epochOf = (answer: Answer) => answer.projection_epoch ?? 0;
+
+/**
+ * Whether ``next`` may replace ``held``. The epoch decides first, then the versions:
+ * within one epoch no stream may go back, whatever the clock says. The time only
+ * decides between answers that agree about every stream.
+ */
 export function isStep(next: Answer, held: Answer): boolean {
-  if (Date.parse(next.as_of) >= Date.parse(held.as_of)) return true;
-  // The server's clock was set back. Only compare versions of the same stream.
+  if (epochOf(next) !== epochOf(held)) return epochOf(next) > epochOf(held);
   const before = versions(held);
   let newer = false;
   for (const [stream, version] of versions(next)) {
@@ -55,12 +65,20 @@ export function isStep(next: Answer, held: Answer): boolean {
     if (old !== undefined && version < old) return false;
     if (old !== undefined && version > old) newer = true;
   }
-  return newer;
+  return newer || Date.parse(next.as_of) >= Date.parse(held.as_of);
 }
 
 function load<T extends Answer>(url: string): Held<T> | null {
   try {
-    const found = JSON.parse(localStorage.getItem(PREFIX + url) ?? "null") as Held<T> | null;
+    return parse<T>(localStorage.getItem(PREFIX + url));
+  } catch {
+    return null;
+  }
+}
+
+function parse<T extends Answer>(text: string | null): Held<T> | null {
+  try {
+    const found = JSON.parse(text ?? "null") as Held<T> | null;
     if (found === null || Number.isNaN(Date.parse(found.data.as_of))) return null;
     return typeof found.wall === "number" ? { data: found.data, wall: found.wall } : null;
   } catch {
@@ -70,10 +88,23 @@ function load<T extends Answer>(url: string): Held<T> | null {
 
 function save(url: string, { data, wall }: Held<Answer>): void {
   try {
+    // Another tab may have stored a newer one.
+    const other = load(url);
+    if (other !== null && !isStep(data, other.data)) return;
+    if (other === null || epochOf(data) > epochOf(other.data)) forgetBefore(epochOf(data));
     localStorage.setItem(PREFIX + url, JSON.stringify({ data, wall }));
   } catch {
     // Full or forbidden storage: only the offline copy is lost.
   }
+}
+
+/** All stored answers are of one epoch: stream numbers may mean something else after a restore. */
+function forgetBefore(epoch: number): void {
+  for (const key of Object.keys(localStorage))
+    if (key.startsWith(PREFIX)) {
+      const found = load(key.slice(PREFIX.length));
+      if (found === null || epochOf(found.data) < epoch) localStorage.removeItem(key);
+    }
 }
 
 export interface Live<T> {
@@ -124,6 +155,16 @@ export function useLive<T extends Answer>(url: string | null): Live<T> {
   useEffect(() => {
     if (held?.steady !== undefined && url !== null) save(url, held);
   }, [held, url]);
+
+  useEffect(() => {
+    const taken = ({ key, newValue }: StorageEvent) => {
+      if (url === null || key !== PREFIX + url) return;
+      const other = parse<T>(newValue);
+      if (other) setHeld((old) => (old === null || isStep(other.data, old.data) ? other : old));
+    };
+    window.addEventListener("storage", taken);
+    return () => window.removeEventListener("storage", taken);
+  }, [url]);
 
   useEffect(() => {
     void refresh();

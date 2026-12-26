@@ -2,7 +2,7 @@ import type { History, Latest, StationLatest } from "./api";
 import { historyUrl, stationUrl } from "./api";
 import { Chart } from "./Chart";
 import { altitudeText, timeText, windFrom } from "./format";
-import { current } from "./freshness";
+import { current, unusable } from "./freshness";
 import { useLive } from "./live";
 import { Notice, Source } from "./Notice";
 import { Value } from "./Value";
@@ -24,7 +24,10 @@ interface Link {
 export function StationPage({ id, back }: { id: string; back: Link }) {
   const live = useLive<StationLatest>(stationUrl(id));
   const { data, now } = live;
-  const temperature = data?.measurements.find((m) => m.measurement === "TEMP");
+  const measurements = (data?.measurements ?? []).filter(
+    (m) => unusable(data!.station, m.measurement) === null,
+  );
+  const temperature = measurements.find((m) => m.measurement === "TEMP");
   const stream = temperature?.stream_id;
   if (live.unknown && data === null)
     return (
@@ -64,13 +67,13 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
               <Sensor
                 key={alias}
                 label={label}
-                latest={data.measurements.find((m) => m.measurement === alias)}
+                latest={measurements.find((m) => m.measurement === alias)}
                 now={now}
               />
             ))}
         </dl>
       )}
-      {data?.measurements.some((m) => m.measurement === "RAIN") && (
+      {measurements.some((m) => m.measurement === "RAIN") && (
         <p className="source">Az eső a műszer egyetlen, adott időpontú értéke, nem napi összeg.</p>
       )}
       <Source />

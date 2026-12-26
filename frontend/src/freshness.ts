@@ -1,6 +1,6 @@
 /** What may be shown as current, judged again on the device as time passes. */
 
-import type { Latest } from "./api";
+import type { Latest, Station } from "./api";
 
 // The same limits as in backend/src/tenerife/domain/freshness.py.
 const FRESH = 30 * 60_000;
@@ -11,6 +11,16 @@ export type Shown =
   | { kind: "none"; reason: string };
 
 const none = (reason: string): Shown => ({ kind: "none", reason });
+
+/**
+ * Why nothing of this kind may be shown from this station, or null. It goes before
+ * every stored number: the newest known station data decides, not that of its time.
+ */
+export function unusable(station: Station, measurement: string): string | null {
+  if (!station.sensors.includes(measurement))
+    return measurement === "TEMP" ? "nincs hőmérője" : "nincs ilyen műszere";
+  return station.clock_proven ? null : "az órája nem igazolt";
+}
 
 /** ``now`` is null if the device's clock cannot tell how much time has passed. */
 export function current(latest: Latest, now: number | null): Shown {
