@@ -516,10 +516,60 @@ def test_replay_in_another_database_gives_the_same_result(
         report = replay.compare(c, copy)
         assert report.same, report
         assert {name: s.rows for name, s in report.subjects.items()} == {
-            "responses": 3, "results": 3, "source rows": 12, "facts": 7,
+            "responses": 3, "results": 3, "source rows": 12, "facts": 8,
             "projection": 6, "stream heads": 1,
         }  # fmt: skip
         copy.execute("UPDATE projection.observation SET value_text = '9' WHERE value_text = '37.0'")
         changed = replay.compare(c, copy)
         assert not changed.same
         assert (changed.subjects["projection"].lost, changed.subjects["projection"].extra) == (1, 1)
+
+
+# --- M4.5 ---------------------------------------------------------------------
+
+
+def test_only_the_stored_response_counts_after_the_real_way(
+    db: Database, source: Consumer, sender: KafkaSender
+) -> None:
+    """A false number of rows and a false value first, then the real rows."""
+    content = body({n: f"{n}.60" for n in range(144)})
+    odd = body({0: "1.5"}).replace(b'"values":[', b'"values":[{"x":"\\ud800"},')
+    with connect(db.app) as c:
+        receipt_id, work = receive(c, content)
+        receive(c, odd, "9")  # half a surrogate pair once stopped the relay
+        short = [
+            (key, json.dumps(json.loads(value) | {"rows": "100"}).encode())
+            for key, value in raw_messages(work, content, receipt_id, RECEIVED)
+        ][:100]
+        false = list(raw_messages(work, body({0: "26.60"}), receipt_id, RECEIVED))
+        sender.send(short + false)
+        settle_down(c, source)
+        assert shown(c) == []
+        assert outbox.unfinished(c)[:2] == (2, 0)
+        assert one(c, OWN_REJECTED) == 101
+        send_all(c, sender)
+        drain(c, source)
+        assert [row[4] for row in shown(c) if row[0] == "7"] == [f"{n}.60" for n in range(144)]
+
+
+def test_kafka_refuses_one_response_and_takes_the_next(db: Database) -> None:
+    topic = f"test-small-{uuid4().hex}"
+    admin = AdminClient({"bootstrap.servers": KAFKA})
+    small = NewTopic(topic, 1, 1, config={"max.message.bytes": "2000"})
+    admin.create_topics([small])[topic].result(20)
+    try:
+        sender = KafkaSender(KAFKA, topic)
+        assert sender.reachable()
+        assert not KafkaSender(KAFKA, "no-such-topic").reachable()
+        with connect(db.app) as c:
+            large = body({0: "1.5"}).replace(b'"validated_value":""', b'"x":"' + b"y" * 5000 + b'"')
+            first, _ = receive(c, large)
+            receive(c, body({0: "1.5"}, "9"), "9")
+            send_all(c, sender)
+            state = outbox.unfinished(c)
+            assert (state.waiting, state.incomplete, state.postponed) == (1, 1, 1)
+            assert "MSG_SIZE_TOO_LARGE" in one(
+                c, "SELECT last_error FROM queue.outbox WHERE receipt_id = %s", [first]
+            )
+    finally:
+        admin.delete_topics([topic])[topic].result(20)

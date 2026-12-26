@@ -55,3 +55,46 @@ test("the program can be installed", async ({ page }) => {
   // The tests use a private window.
   expect(installabilityErrors.map((e) => e.errorId).filter((id) => id !== "in-incognito")).toEqual([]);
 });
+
+test("M4.5: after a restore every tab and the offline copy follow the new state", async ({ context }) => {
+  await context.clock.install({ time: new Date(AS_OF) });
+  const answer = (epoch: number, version: number, text: string, minute: number) => {
+    const data = valley();
+    data.stations = data.stations.slice(0, 1);
+    Object.assign(data.stations[0]!.latest!, { value_text: text, projection_version: version });
+    return { ...data, projection_epoch: epoch, as_of: `2026-01-15T12:${minute}:00Z` };
+  };
+  let now = answer(1, 102, "15.66", 25);
+  await context.route("**/api/v1/valleys/orotava", (r) => r.fulfill({ json: now }));
+  const first = await context.newPage();
+  await first.goto("/");
+  await expect(first.getByText("15,66")).toBeVisible();
+  await first.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+
+  // The same epoch with a lower version, though later: a mistake, not shown.
+  now = answer(1, 101, "11.11", 26);
+  const second = await context.newPage();
+  await second.goto("/");
+  await expect(second.getByText("15,66")).toBeVisible();
+  await expect(second.getByText("11,11")).toHaveCount(0);
+
+  // Restored. Only the second tab asks, the first one takes it over.
+  now = answer(2, 3, "20.10", 27);
+  await second.reload();
+  await expect(second.getByText("20,10")).toBeVisible();
+  await expect(first.getByText("20,10")).toBeVisible();
+  // An old server answers late.
+  now = answer(1, 103, "15.99", 28);
+  await second.reload();
+  await expect(second.getByText("20,10")).toBeVisible();
+
+  await context.unroute("**/api/v1/valleys/orotava");
+  await context.setOffline(true);
+  await first.close();
+  await second.close();
+  const again = await context.newPage();
+  await again.goto("/");
+  await expect(again.getByRole("status")).toContainText("Nincs kapcsolat");
+  await expect(again.getByRole("status")).toContainText("állomások állapota is akkori");
+  await expect(again.getByText("20,10")).toBeVisible();
+});
