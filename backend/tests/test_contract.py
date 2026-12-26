@@ -8,8 +8,15 @@ from uuid import UUID
 
 import pytest
 
-from tenerife.domain.model import MissingRow, QuarantinedRow, SourceRow, collect
-from tenerife.messaging.contract import BadMessage, Result, parse, raw_messages, read_result
+from tenerife.domain.model import QuarantinedRow, Row, collect
+from tenerife.messaging.contract import (
+    BadMessage,
+    confirm,
+    expected,
+    parse,
+    raw_messages,
+    read_result,
+)
 
 BODY = (Path(__file__).parent / "fixtures" / "cabildo_mixed.synthetic.json").read_bytes()
 BODY = BODY.replace(b"9999", b"7")
@@ -37,9 +44,16 @@ def flink(value: bytes, offset: int = 0, **changes: Any) -> bytes:
     return json.dumps(result | changes).encode()
 
 
-def through(body: bytes, work: dict[str, str] = WORK) -> list[Result]:
+def through(body: bytes, work: dict[str, str] = WORK) -> list[Row]:
+    source = expected(work, body, RECEIPT, RECEIVED)
     messages = raw_messages(work, body, RECEIPT, RECEIVED)
-    return [read_result(flink(value, n), 0, n) for n, (_, value) in enumerate(messages)]
+    results = [read_result(flink(value, n), 0, n) for n, (_, value) in enumerate(messages)]
+    return [confirm(result, source) for result in results]
+
+
+def first() -> tuple[bytes, list[dict[str, str | None]]]:
+    (_, value), *_ = raw_messages(WORK, BODY, RECEIPT, RECEIVED)
+    return value, expected(WORK, BODY, RECEIPT, RECEIVED)
 
 
 @pytest.mark.parametrize("station", ["7", "999"])
@@ -47,55 +61,63 @@ def test_both_ways_give_the_same_rows(station: str) -> None:
     body = BODY.replace(b'"id_weatherstation": 7', f'"id_weatherstation": {station}'.encode())
     body = body.replace(b'"id_weatherstation":7', f'"id_weatherstation":{station}'.encode())
     work = WORK | {"station": station}
-    results = through(body, work)
-    assert len(results) == 9
-    assert {result.rows for result in results} == {9}
-    assert collect(result.row for result in results) == parse(work, body, RECEIPT, RECEIVED)
+    found = through(body, work)
+    assert len(found) == 9
+    assert collect(found) == parse(work, body, RECEIPT, RECEIVED)
 
 
 @pytest.mark.parametrize(
     "item",
-    ["5", "null", '"x"', "[1]", "{}", '{"observation_date":1}', '{"observation_date":"ñ"}', "NaN"],
+    [
+        "5",
+        "null",
+        '"x"',
+        "[1]",
+        "{}",
+        '{"observation_date":1}',
+        '{"observation_date":"ñ"}',
+        "NaN",
+        r'{"x":"\ud800"}',
+    ],
 )
 def test_strange_rows_are_the_same_both_ways(item: str) -> None:
     body = (
         '{"readings":{"id_weatherstation":7,"sensors":[{"id_weatherstationsensor":8888,'
         f'"values":[{item}]}}]}}}}'
     ).encode()
-    (result,) = through(body)
-    assert isinstance(result.row, QuarantinedRow)
-    assert collect([result.row]) == parse(WORK, body, RECEIPT, RECEIVED)
+    (row,) = through(body)
+    assert isinstance(row, QuarantinedRow)
+    assert collect([row]) == parse(WORK, body, RECEIPT, RECEIVED)
 
 
 @pytest.mark.parametrize("token", ["15.60", "0", "-0.0", "1.50e1", "NaN", '"15.60"', "true"])
 def test_the_number_text_survives(token: str) -> None:
     body = BODY.replace(b'"observation_value":0.0', f'"observation_value":{token}'.encode())
     assert body != BODY
-    assert collect(r.row for r in through(body)) == parse(WORK, body, RECEIPT, RECEIVED)
+    assert collect(through(body)) == parse(WORK, body, RECEIPT, RECEIVED)
 
 
 def test_repeating_gives_the_same_bytes_and_one_key() -> None:
-    first = list(raw_messages(WORK, BODY, RECEIPT, RECEIVED))
-    assert first == list(raw_messages(WORK, BODY, RECEIPT, RECEIVED))
-    assert {key for key, _ in first} == {b"cabildo/7/8888/TEMP"}
+    found = list(raw_messages(WORK, BODY, RECEIPT, RECEIVED))
+    assert found == list(raw_messages(WORK, BODY, RECEIPT, RECEIVED))
+    assert {key for key, _ in found} == {b"cabildo/7/8888/TEMP"}
 
 
 def test_a_huge_row_is_accounted_for_and_not_sent() -> None:
     body = BODY.replace(b'"observation_value":0.0', b'"observation_value":' + b"1" * 100_000)
     messages = list(raw_messages(WORK, body, RECEIPT, RECEIVED))
     assert max(len(value) for _, value in messages) < 100_000
-    rows = [result.row for result in through(body)]
+    rows = through(body)
     assert [r.code for r in rows if isinstance(r, QuarantinedRow)].count("row_too_large") == 1
     assert len(rows) == 9
 
 
-@pytest.mark.parametrize("flink_time", [None, "2026-01-15T01:00:00"])
-def test_another_reading_of_the_time_hides_the_number(flink_time: str | None) -> None:
-    (_, value), *_ = raw_messages(WORK, BODY, RECEIPT, RECEIVED)
-    good = read_result(flink(value), 0, 0).row
-    assert isinstance(good, SourceRow | MissingRow)
-    row = read_result(flink(value, observed_at=flink_time), 0, 0).row
-    assert isinstance(row, QuarantinedRow) and row.code == "time_disagrees"
+@pytest.mark.parametrize("flink_time", [None, "2026-01-15T01:00:00", "x", 5])
+def test_another_reading_of_the_time_hides_the_number(flink_time: object) -> None:
+    value, source = first()
+    assert not isinstance(confirm(read_result(flink(value), 0, 0), source), QuarantinedRow)
+    with pytest.raises(BadMessage, match="time_disagrees"):
+        confirm(read_result(flink(value, observed_at=flink_time), 0, 0), source)
 
 
 def test_route_and_lateness_are_kept() -> None:
@@ -124,9 +146,20 @@ def test_garbage_is_a_bad_message(value: bytes | None) -> None:
 
 
 @pytest.mark.parametrize(
-    "changes", [{"schema": "2"}, {"position": "1"}, {"rows": "0"}, {"receipt_id": "x"}]
+    "changes",
+    [
+        {"schema": "2"},
+        {"position": "1"},
+        {"position": "-1"},
+        {"position": "9"},
+        {"rows": "0"},
+        {"receipt_id": "x"},
+        {"more": "x"},
+        {"row": 5},
+    ],
 )
-def test_an_envelope_that_contradicts_itself_is_a_bad_message(changes: dict[str, str]) -> None:
-    (_, value), *_ = raw_messages(WORK, BODY, RECEIPT, RECEIVED)
+def test_a_message_that_differs_from_the_response_is_bad(changes: dict[str, Any]) -> None:
+    value, source = first()
     with pytest.raises(BadMessage):
-        read_result(flink(json.dumps(json.loads(value) | changes).encode()), 0, 0)
+        changed = json.dumps(json.loads(value) | changes).encode()
+        confirm(read_result(flink(changed), 0, 0), source)

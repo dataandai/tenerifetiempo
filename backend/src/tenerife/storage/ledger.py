@@ -185,6 +185,29 @@ def facts_by_time(
     return dict(result)
 
 
+def differences(connection: Connection, key: StreamKey, rows: Sequence[Row]) -> dict[str, str]:
+    """By event_id, where the ledger does not hold exactly ``rows`` in this stream."""
+    stored = {
+        event_id: (StreamKey(*owner), content)
+        for event_id, content, *owner in connection.execute(
+            "SELECT e.event_id, e.content, s.provider, s.station, s.sensor, s.installation,"
+            " s.measurement, s.statistic, s.time_rule"
+            " FROM ledger.source_row e JOIN ledger.stream s USING (stream_id)"
+            " WHERE e.event_id = ANY(%s)",
+            [[row.event_id for row in rows]],
+        )
+    }
+    result = {}
+    for row in rows:
+        if (found := stored.get(row.event_id)) is None:
+            result[row.event_id] = "not in the ledger"
+        elif found[0] != key:
+            result[row.event_id] = f"in another stream: {found[0]}"
+        elif found[1] != _content(row):
+            result[row.event_id] = f"stored {found[1]}, the response says {_content(row)}"
+    return result
+
+
 def lock_stream(connection: Connection, key: StreamKey) -> int:
     """Create the stream if needed and hold its writer lock until the transaction ends."""
     columns = [field.name for field in fields(key)]

@@ -10,13 +10,16 @@ import os
 import sys
 import time
 from collections.abc import Callable, Sequence
+from uuid import UUID
 
 from confluent_kafka import Consumer, KafkaException, Message
 from psycopg import Connection
 
-from tenerife.domain.model import QuarantinedRow, collect
+from tenerife.domain.model import QuarantinedRow, Row, collect
+from tenerife.messaging import contract
 from tenerife.messaging.contract import RESULT_TOPIC, BadMessage, Result, read_result
 from tenerife.messaging.run import until_stopped
+from tenerife.providers.cabildo import ResponseError
 from tenerife.storage import outbox
 from tenerife.storage.ledger import StreamKey, connect, record
 
@@ -44,37 +47,54 @@ def consumer(servers: str, group: str = GROUP, topic: str = RESULT_TOPIC) -> Con
 
 def store(connection: Connection, messages: Sequence[Message]) -> None:
     """Everything of this batch is durable when it returns. Repeating changes nothing."""
-    readable: list[tuple[Message, Result]] = []
+    claims: dict[UUID, list[tuple[Message, Result]]] = {}
     for message in messages:
         partition, offset = message.partition(), message.offset()
         assert partition is not None and offset is not None
         try:
-            readable.append((message, read_result(message.value(), partition, offset)))
+            result = read_result(message.value(), partition, offset)
         except BadMessage as error:
             _reject(connection, message, str(error))
-    known = outbox.known(connection, {result.receipt_id for _, result in readable})
-    results: dict[StreamKey, list[Result]] = {}
-    for message, result in readable:
-        if result.receipt_id in known:
-            results.setdefault(result.key, []).append(result)
         else:
-            # Without the original response the number could never be traced back.
-            _reject(connection, message, f"unknown receipt {result.receipt_id}")
-    for key, found in results.items():
+            claims.setdefault(result.receipt_id, []).append((message, result))
+    streams: dict[StreamKey, list[tuple[Row, str]]] = {}
+    touched: set[UUID] = set()
+    # One response at a time, split once per batch and not once per row.
+    for receipt_id, claimed in claims.items():
+        job = outbox.stored(connection, receipt_id)
+        source: list[dict[str, str | None]] = []
+        if job is not None:
+            try:
+                source = contract.expected(job.work, job.body, receipt_id, job.received_at)
+            except ResponseError:
+                pass  # no row can be right
+        for message, result in claimed:
+            if job is None:
+                # Without the original response the number could never be traced back.
+                _reject(connection, message, f"unknown receipt {receipt_id}")
+                continue
+            try:
+                row = contract.confirm(result, source)
+            except BadMessage as error:
+                _reject(connection, message, str(error))
+                continue
+            streams.setdefault(contract.stream_key(job.work), []).append((row, result.route))
+            touched.add(receipt_id)
+    for key, found in streams.items():
         recorded = record(
             connection,
             key,
-            collect(result.row for result in found),
-            {result.row.event_id: result.route for result in found},
+            collect(row for row, _ in found),
+            {row.event_id: route for row, route in found},
         )
-        bad = sum(isinstance(result.row, QuarantinedRow) for result in found)
+        bad = sum(isinstance(row, QuarantinedRow) for row, _ in found)
         level = logging.ERROR if recorded.anomalies else logging.INFO
         log.log(
             level, "station=%s %s %s quarantined=%s", key.station, key.measurement, recorded, bad
         )
-        for receipt_id, rows in {(result.receipt_id, result.rows) for result in found}:
-            if outbox.settle(connection, receipt_id, rows):
-                log.info("receipt %s complete, %s rows", receipt_id, rows)
+    for receipt_id in touched:
+        if outbox.settle(connection, receipt_id):
+            log.info("receipt %s complete", receipt_id)
 
 
 def _reject(connection: Connection, message: Message, reason: str) -> None:

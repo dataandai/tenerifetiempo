@@ -243,7 +243,7 @@ def test_the_same_event_with_other_content_is_an_incident(
         drain(c, source)
         sender.send(list(raw_messages(work, body({0: "99.9"}), receipt_id, RECEIVED)))
         wait(lambda: sink.step(c, source))
-        assert "99.9" in one(c, "SELECT content FROM ledger.anomaly")
+        assert one(c, "SELECT reason FROM ledger.rejected_message WHERE reason LIKE 'not what%'")
         assert [row[4] for row in shown(c)] == ["22.6"]
 
 
@@ -473,7 +473,7 @@ def test_rows_lost_to_retention_are_noticed_and_come_back_from_postgres(
             admin.delete_records([end])[TopicPartition(topic, 0)].result(20)
             settle_down(c, source, 3)
             # Not silently skipped: the response stays open.
-            waiting, incomplete, oldest = outbox.unfinished(c)
+            waiting, incomplete, oldest = outbox.unfinished(c)[:3]
             assert (waiting, incomplete) == (0, 1) and oldest is not None
             assert outbox.resend(c, timedelta(hours=1)) == 0
             assert outbox.resend(c, timedelta(0)) == 1

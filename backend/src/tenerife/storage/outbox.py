@@ -1,17 +1,21 @@
 """Life of a stored response: waiting -> sent -> delivered, or unusable."""
 
-from collections.abc import Iterable
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import NamedTuple
 from uuid import UUID
 
 from psycopg import Connection
 
+from tenerife.domain.model import collect
 from tenerife.messaging import contract
-from tenerife.providers import cabildo
+from tenerife.providers.cabildo import ResponseError
 
 from . import audit
-from .ledger import lock_stream
+from .ledger import differences, lock_stream
+
+log = logging.getLogger("tenerife.outbox")
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,29 +26,56 @@ class Job:
     body: bytes
 
 
+_JOB = (
+    "SELECT o.receipt_id, o.payload, r.received_at, b.body"
+    " FROM queue.outbox o JOIN ledger.receipt r USING (receipt_id)"
+    " JOIN ledger.raw_body b ON b.sha256 = r.body_sha256"
+)
+
+
 def next_unsent(connection: Connection) -> Job | None:
+    """The oldest one that is due. The order has no influence on any result."""
     row = connection.execute(
-        "SELECT o.receipt_id, o.payload, r.received_at, b.body"
-        " FROM queue.outbox o JOIN ledger.receipt r USING (receipt_id)"
-        " JOIN ledger.raw_body b ON b.sha256 = r.body_sha256"
-        " WHERE o.result IS NULL AND o.sent_at IS NULL ORDER BY o.position LIMIT 1"
+        _JOB + " WHERE o.result IS NULL AND o.sent_at IS NULL"
+        " AND (o.next_try_at IS NULL OR o.next_try_at <= clock_timestamp())"
+        " ORDER BY o.position LIMIT 1"
     ).fetchone()
     return None if row is None else Job(*row)
 
 
 def mark_sent(connection: Connection, receipt_id: UUID) -> None:
     connection.execute(
-        "UPDATE queue.outbox SET sent_at = clock_timestamp() WHERE receipt_id = %s",
+        "UPDATE queue.outbox SET sent_at = clock_timestamp(), attempts = 0, next_try_at = NULL"
+        " WHERE receipt_id = %s",
         [receipt_id],
     )
 
 
-def known(connection: Connection, receipts: Iterable[UUID]) -> set[UUID]:
-    """Those of ``receipts`` whose response was stored here for processing."""
-    found = connection.execute(
-        "SELECT receipt_id FROM queue.outbox WHERE receipt_id = ANY(%s)", [list(receipts)]
+def postpone(connection: Connection, receipt_id: UUID, error: str, limit: int | None) -> None:
+    """Try this one again later, each time after a longer pause. Parked at ``limit``."""
+    connection.execute(
+        "UPDATE queue.outbox SET attempts = attempts + 1, last_error = %s,"
+        " next_try_at = CASE WHEN attempts + 1 >= %s THEN 'infinity'"
+        " ELSE clock_timestamp() + least(interval '10 seconds' * 2 ^ least(attempts, 20),"
+        " interval '15 minutes') END WHERE receipt_id = %s",
+        [error, limit, receipt_id],
     )
-    return {receipt_id for (receipt_id,) in found}
+
+
+def release(connection: Connection, receipt_id: UUID | None = None) -> int:
+    """Send postponed and parked responses again at once, with their original ids."""
+    return connection.execute(
+        "UPDATE queue.outbox SET attempts = 0, next_try_at = NULL"
+        " WHERE result IS NULL AND next_try_at IS NOT NULL"
+        " AND receipt_id = coalesce(%s, receipt_id)",
+        [receipt_id],
+    ).rowcount
+
+
+def stored(connection: Connection, receipt_id: UUID) -> Job | None:
+    """The original response, if it was stored here for processing."""
+    row = connection.execute(_JOB + " WHERE o.receipt_id = %s", [receipt_id]).fetchone()
+    return None if row is None else Job(*row)
 
 
 def finish(connection: Connection, receipt_id: UUID, result: str, detail: str | None) -> None:
@@ -55,34 +86,43 @@ def finish(connection: Connection, receipt_id: UUID, result: str, detail: str | 
     )
 
 
-def settle(connection: Connection, receipt_id: UUID, rows: int) -> bool:
-    """Close the response if the ledger has every one of its rows."""
+def settle(connection: Connection, receipt_id: UUID) -> bool:
+    """Close the response if the ledger has all of it.
+
+    "delivered" means: for every position of the stored response the ledger holds,
+    in the right stream, exactly what the response says there: a fact, a missing
+    value or a quarantined row. What a message says about the number of rows has no
+    influence.
+    """
     with connection.transaction():
-        job = connection.execute(
-            "SELECT o.payload, r.received_at, b.body FROM queue.outbox o"
-            " JOIN ledger.receipt r USING (receipt_id)"
-            " JOIN ledger.raw_body b ON b.sha256 = r.body_sha256"
-            " WHERE o.receipt_id = %s AND o.result IS NULL FOR UPDATE OF o",
-            [receipt_id],
+        row = connection.execute(
+            _JOB + " WHERE o.receipt_id = %s AND o.result IS NULL FOR UPDATE OF o", [receipt_id]
         ).fetchone()
-        if job is None:
+        if row is None:
             return False
-        ids = [cabildo.event_id(str(receipt_id), n) for n in range(rows)]
-        stored = connection.execute(
-            "SELECT count(*) FROM ledger.source_row WHERE event_id = ANY(%s)", [ids]
+        job = Job(*row)
+        try:
+            source = contract.expected(job.work, job.body, receipt_id, job.received_at)
+        except ResponseError:
+            return False  # the relay closes it as unusable
+        found = connection.execute(
+            "SELECT count(*) FROM ledger.source_row WHERE event_id = ANY(%s)",
+            [[message["event_id"] for message in source]],
         ).fetchone()
-        assert stored is not None
-        if stored[0] < rows:
+        assert found is not None
+        if found[0] < len(source):
             return False
-        work, received_at, body = job
-        if "audit_from" in work:
+        key, rows = contract.stream_key(job.work), [contract.source_row(m) for m in source]
+        if wrong := differences(connection, key, rows):
+            log.error("receipt %s not closed, the ledger differs: %s", receipt_id, wrong)
+            return False
+        if "audit_from" in job.work:
             window = (
-                datetime.fromisoformat(work["audit_from"]),
-                datetime.fromisoformat(work["audit_to"]),
+                datetime.fromisoformat(job.work["audit_from"]),
+                datetime.fromisoformat(job.work["audit_to"]),
             )
-            stream_id = lock_stream(connection, contract.stream_key(work))
-            source = contract.parse(work, body, receipt_id, received_at)
-            audit.save(connection, receipt_id, stream_id, window, source)
+            stream_id = lock_stream(connection, key)
+            audit.save(connection, receipt_id, stream_id, window, collect(rows))
         finish(connection, receipt_id, "delivered", None)
         return True
 
@@ -96,13 +136,25 @@ def resend(connection: Connection, older_than: timedelta) -> int:
     ).rowcount
 
 
-def unfinished(connection: Connection) -> tuple[int, int, timedelta | None]:
-    """Waiting, sent but incomplete, and the age of the oldest of both."""
+class Progress(NamedTuple):
+    waiting: int  # not sent, with the postponed and the parked ones
+    incomplete: int  # sent, but not every row is in the ledger
+    oldest: timedelta | None  # age of the oldest of both
+    postponed: int
+    parked: int
+    last_sent: datetime | None
+    last_delivered: datetime | None
+
+
+def unfinished(connection: Connection) -> Progress:
     row = connection.execute(
-        "SELECT count(*) FILTER (WHERE o.sent_at IS NULL),"
-        " count(*) FILTER (WHERE o.sent_at IS NOT NULL),"
-        " clock_timestamp() - min(r.received_at)"
-        " FROM queue.outbox o JOIN ledger.receipt r USING (receipt_id) WHERE o.result IS NULL"
+        "SELECT count(*) FILTER (WHERE o.result IS NULL AND o.sent_at IS NULL),"
+        " count(*) FILTER (WHERE o.result IS NULL AND o.sent_at IS NOT NULL),"
+        " clock_timestamp() - min(r.received_at) FILTER (WHERE o.result IS NULL),"
+        " count(*) FILTER (WHERE o.result IS NULL AND isfinite(o.next_try_at)),"
+        " count(*) FILTER (WHERE o.result IS NULL AND o.next_try_at = 'infinity'),"
+        " max(o.sent_at), max(o.done_at) FILTER (WHERE o.result = 'delivered')"
+        " FROM queue.outbox o JOIN ledger.receipt r USING (receipt_id)"
     ).fetchone()
     assert row is not None
-    return row[0], row[1], row[2]
+    return Progress(*row)

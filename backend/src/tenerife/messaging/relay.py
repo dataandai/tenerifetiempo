@@ -1,8 +1,12 @@
 """Send stored responses to Kafka, row by row.
 
     python -m tenerife.messaging.relay run         # until stopped
-    python -m tenerife.messaging.relay status      # exit code 1 if work is older than an hour
+    python -m tenerife.messaging.relay status      # exit code 1 if work is old or parked
     python -m tenerife.messaging.relay resend 60   # sent an hour ago, still incomplete
+    python -m tenerife.messaging.relay release     # try parked responses again (all, or one id)
+
+A response that Kafka or this program refuses waits on its own; the others go on.
+While Kafka itself is away, nothing is counted against any response.
 
 Needs TENERIFE_DATABASE_URL (app role) and TENERIFE_KAFKA (host:port).
 """
@@ -13,6 +17,7 @@ import sys
 import time
 from datetime import timedelta
 from typing import Protocol
+from uuid import UUID
 
 from confluent_kafka import KafkaError, KafkaException, Message, Producer
 from psycopg import Connection
@@ -27,19 +32,34 @@ log = logging.getLogger("tenerife.relay")
 
 IDLE_SECONDS = 1.0
 STALE = timedelta(hours=1)
+ATTEMPTS = 8  # over about 20 minutes
+# These are about the message, whatever the state of the broker.
+REFUSED = {
+    KafkaError.MSG_SIZE_TOO_LARGE,
+    KafkaError.INVALID_MSG,
+    KafkaError.INVALID_RECORD,
+    KafkaError.RECORD_LIST_TOO_LARGE,
+}
 
 
 class Sender(Protocol):
     def send(self, messages: list[tuple[bytes, bytes]]) -> None:
-        """Return only when every message is acknowledged, raise otherwise."""
+        """Return only when every message is acknowledged, raise KafkaException otherwise."""
+
+    def reachable(self) -> bool:
+        """Whether the broker would take messages for the topic now."""
 
 
 class KafkaSender:
     def __init__(self, servers: str, topic: str = RAW_TOPIC) -> None:
         self._topic = topic
-        self._producer = Producer(
+        self._servers = servers
+        self._producer = self._connect()
+
+    def _connect(self) -> Producer:
+        return Producer(
             {
-                "bootstrap.servers": servers,
+                "bootstrap.servers": self._servers,
                 "enable.idempotence": True,
                 "acks": "all",
                 "delivery.timeout.ms": 30_000,
@@ -64,15 +84,32 @@ class KafkaSender:
                     break
                 except BufferError:
                     self._producer.poll(0.5)
+                except KafkaException as error:
+                    errors.append(error.args[0])
+                    break
             self._producer.poll(0)
         # Longer than delivery.timeout.ms: every message has its verdict by then.
         left = self._producer.flush(40)
+        if any(error.fatal() for error in errors):
+            self._producer = self._connect()  # the old one refuses everything from now on
         if errors or left:
+            errors.sort(key=lambda error: error.code() not in REFUSED)
             raise KafkaException(errors[0] if errors else KafkaError(KafkaError._TIMED_OUT))
+
+    def reachable(self) -> bool:
+        try:
+            topic = self._producer.list_topics(self._topic, timeout=5).topics[self._topic]
+        except KafkaException:
+            return False
+        leaders = [partition.leader for partition in topic.partitions.values()]
+        return topic.error is None and bool(leaders) and min(leaders) >= 0
 
 
 def relay_next(connection: Connection, sender: Sender) -> str | None:
-    """Send the oldest waiting response. No transaction is open while Kafka works."""
+    """Send the oldest response that is due. No transaction is open while Kafka works.
+
+    KafkaException: Kafka is away. Nothing changed, the same response is next.
+    """
     job = outbox.next_unsent(connection)
     if job is None:
         return None
@@ -81,12 +118,27 @@ def relay_next(connection: Connection, sender: Sender) -> str | None:
     except ResponseError as error:
         outbox.finish(connection, job.receipt_id, "unusable", ascii(str(error)))
         return f"{job.receipt_id} unusable"
-    sender.send(messages)
+    except Exception as error:  # a fault of this program, for this content only
+        return _postpone(connection, job.receipt_id, repr(error), ATTEMPTS)
+    try:
+        if messages:
+            sender.send(messages)
+    except KafkaException as error:
+        refused = error.args[0].code() in REFUSED
+        if not refused and not sender.reachable():
+            raise
+        return _postpone(connection, job.receipt_id, str(error), ATTEMPTS if refused else None)
     # A crash before this line sends the same events again.
     outbox.mark_sent(connection, job.receipt_id)
     if not messages:
-        outbox.settle(connection, job.receipt_id, 0)
+        outbox.settle(connection, job.receipt_id)
     return f"{job.receipt_id} {len(messages)} rows"
+
+
+def _postpone(connection: Connection, receipt_id: UUID, error: str, limit: int | None) -> str:
+    log.error("receipt %s not sent: %s", receipt_id, error)
+    outbox.postpone(connection, receipt_id, ascii(error)[1:-1][:500], limit)
+    return f"{receipt_id} postponed"
 
 
 def run(connection: Connection, sender: Sender, stopping: list[bool]) -> None:
@@ -100,7 +152,7 @@ def run(connection: Connection, sender: Sender, stopping: list[bool]) -> None:
         if sent is None:
             time.sleep(IDLE_SECONDS)
         else:
-            log.info("sent %s", sent)
+            log.info("%s", sent)
 
 
 def main() -> int:
@@ -117,11 +169,17 @@ def main() -> int:
                 sender = KafkaSender(os.environ["TENERIFE_KAFKA"])
                 until_stopped(lambda stopping: run(connection, sender, stopping))
             case ["status"]:
-                waiting, incomplete, oldest = outbox.unfinished(connection)
-                print(f"waiting {waiting}, sent but incomplete {incomplete}, oldest {oldest}")
-                return 1 if oldest is not None and oldest > STALE else 0
+                now = outbox.unfinished(connection)
+                print(
+                    f"waiting {now.waiting} (postponed {now.postponed}, parked {now.parked}),"
+                    f" sent but incomplete {now.incomplete}, oldest {now.oldest},"
+                    f" last sent {now.last_sent}, last delivered {now.last_delivered}"
+                )
+                return 1 if now.parked or (now.oldest or STALE) > STALE else 0
             case ["resend", minutes]:
                 print(outbox.resend(connection, timedelta(minutes=int(minutes))))
+            case ["release", *receipt] if len(receipt) < 2:
+                print(outbox.release(connection, UUID(receipt[0]) if receipt else None))
             case _:
                 print(__doc__)
                 return 2

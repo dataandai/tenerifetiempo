@@ -117,7 +117,7 @@ def drain(connection: Connection, source: Consumer, seconds: float = 60) -> None
 
     def finished() -> bool:
         sink.step(connection, source, 0.5)
-        waiting, incomplete, _ = outbox.unfinished(connection)
+        waiting, incomplete = outbox.unfinished(connection)[:2]
         return waiting == incomplete == 0
 
     wait(finished, seconds)
