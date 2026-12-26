@@ -190,3 +190,17 @@ A séma megmarad vizsgálatra. Minden futáshoz új név kell.
 Visszafelé nincs automatikus út, mert a ledger törlése adatvesztés. Migráció előtt ments, hiba esetén a mentést állítsd vissza külön adatbázisba.
 
 **M4.5, 0007 és 0008:** csak új oszlopok és egy új tábla. Sorrend: gyűjtő, relay, sink és API leállítása, mentés, `uv run alembic upgrade head`, `verify`, indítás. Az új program a régi sémával nem indul el. Visszaút: a régi program az új sémával is működik, mert a bővítést nem ismeri, ezért a séma maradhat.
+
+## AEMET-kulcs: beállítás és csere
+
+A kulcs csak a gitignore-olt `.env` fájlban él, `AEMET_API_KEY` néven. Ma egyedül a `tools/discovery/` olvassa, a futó rendszer nem. Fejlécben megy el, URL-ben soha.
+
+**Csere** lejárat előtt, vagy azonnal, ha a kulcs máshol is megjelent:
+
+1. Kérj új kulcsot az [AEMET OpenData](https://opendata.aemet.es/centrodedescargas/altaUsuario) oldalán. E-mailben érkezik.
+2. Írd át a `.env` megfelelő sorát. Ne másold csevegésbe, parancssorba vagy jegyzetbe.
+3. Próbáld ki: `backend/.venv/Scripts/python.exe tools/discovery/aemet.py proba /observacion/convencional/datos/estacion/C430E`. Izaña soraival kell válaszolnia.
+4. Ha egy program már használja, indítsd újra.
+5. Ellenőrizd, hogy nem került Gitbe: `git grep -nE "eyJ[A-Za-z0-9_-]{10,}\."`. Nem adhat találatot.
+
+A régi kulcs visszavonására nem találtunk dokumentált módot, ezért kiszivárgott kulcsnál írj az AEMET-nek. A mostani kulcs a saját lejárati mezője szerint 2027-04-05-ig érvényes.
