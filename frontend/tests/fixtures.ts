@@ -1,0 +1,124 @@
+/** Synthetic answers for tests only. Not measurements. */
+import type { History, Latest, Measured, Station, StationLatest, Valley } from "../src/api";
+
+export const AS_OF = "2026-01-15T12:25:00Z";
+
+export const latest = (change: Partial<Latest> = {}): Latest => ({
+  stream_id: 1,
+  observation_id: "1-20260115T122000Z",
+  sensor: "668",
+  measurement: "TEMP",
+  value_text: "15.66",
+  unit: "ºC",
+  observed_at: "2026-01-15T12:20:00Z",
+  state: "raw",
+  source_empty_at: null,
+  projection_version: 5,
+  ...change,
+});
+
+export const point = (at: string, text: string | null, state: Measured["state"] = "raw") => ({
+  observation_id: at,
+  observed_at: at,
+  state,
+  value_text: text,
+  unit: text === null ? null : "ºC",
+});
+
+const place = (id: string, name: string, altitude: string): Station => ({
+  station: id,
+  name,
+  source_name: `TESZT_${id}`,
+  municipality: "La Orotava",
+  altitude_m: altitude,
+  installed_on: "1996-08-16",
+  sensors: ["HUM", "RAD", "RAIN", "TEMP", "WDR", "WSP"],
+  clock_proven: true,
+});
+
+export const PLACES = [
+  place("207", "Llanadas", "1075.0"),
+  place("87", "Aguamansa", "1065.0"),
+  place("70", "Benijos", "906.0"),
+  place("106", "Icod el Alto", "800.0"),
+  place("71", "Palo Blanco", "595.0"),
+  place("69", "La Suerte", "551.0"),
+  place("58", "El Ratiño", "380.0"),
+  place("7", "El Rincón", "214.0"),
+];
+
+const today = (low: string, high: string, complete = true) => ({
+  start: "2026-01-15T00:00:00Z",
+  end: "2026-01-16T00:00:00Z",
+  complete,
+  lowest: point("2026-01-15T06:20:00Z", low),
+  highest: point("2026-01-15T11:50:00Z", high),
+});
+
+/** One station of every kind the page has to tell apart. */
+export const valley = (): Valley => ({
+  as_of: AS_OF,
+  stations: [
+    { station: PLACES[0]!, latest: latest({ stream_id: 1 }), today: today("10.26", "16.1") },
+    {
+      station: PLACES[1]!,
+      latest: latest({ stream_id: 2, value_text: "15.8", observed_at: "2026-01-15T11:10:00Z" }),
+      today: today("7.9", "15.8", false),
+    },
+    {
+      station: PLACES[2]!,
+      latest: latest({ stream_id: 3, value_text: null, unit: null, observed_at: "2026-01-14T23:50:00Z" }),
+      today: { ...today("1", "1"), lowest: null, highest: null, complete: false },
+    },
+    {
+      station: PLACES[3]!,
+      latest: latest({ stream_id: 4, value_text: null, unit: null, state: "conflict" }),
+      today: today("11.6", "18.5", false),
+    },
+    { station: PLACES[4]!, latest: null, today: null },
+    { station: PLACES[5]!, latest: latest({ stream_id: 6, value_text: "0" }), today: today("0", "0.0") },
+    {
+      station: PLACES[6]!,
+      latest: latest({ stream_id: 7, value_text: "-10.25", state: "validated" }),
+      today: today("-10.25", "23.8"),
+    },
+    { station: PLACES[7]!, latest: latest({ stream_id: 8, value_text: "22.6" }), today: today("14.3", "23.9") },
+  ],
+});
+
+export const station = (): StationLatest => ({
+  as_of: AS_OF,
+  station: PLACES[7]!,
+  measurements: [
+    latest(),
+    latest({ stream_id: 2, measurement: "HUM", value_text: "54.4", unit: "%", observed_at: "2026-01-15T12:10:00Z" }),
+    latest({ stream_id: 3, measurement: "RAIN", value_text: "0.0", unit: "mm" }),
+    latest({ stream_id: 4, measurement: "WSP", value_text: "0.6", unit: "m/s", observed_at: "2026-01-15T11:00:00Z" }),
+    latest({ stream_id: 5, measurement: "WDR", value_text: "326", unit: "deg." }),
+  ],
+});
+
+/** Every ten minutes until 12:20, without 03:00..04:50, and a conflict at 05:00. */
+export function history(): History {
+  const points: Measured[] = [];
+  const missing: History["missing"] = [];
+  for (let n = 0; n <= 74; n++) {
+    const at = new Date(Date.parse("2026-01-15T00:00:00Z") + n * 600_000).toISOString();
+    if (n >= 18 && n < 30) missing.push({ observed_at: at, reason: n < 24 ? "source_empty" : "not_received" });
+    else if (n === 30) points.push(point(at, null, "conflict"));
+    else points.push(point(at, n === 74 ? "15.66" : `${14 + (n % 30) / 10}`));
+  }
+  const measured = points.filter((p) => p.value_text !== null);
+  return {
+    as_of: AS_OF,
+    stream_id: 1,
+    projection_version: 5,
+    start: "2026-01-15T00:00:00Z",
+    end: "2026-01-16T00:00:00Z",
+    points,
+    missing,
+    complete: false,
+    lowest: measured[0]!,
+    highest: measured.find((p) => p.value_text === "16.9") ?? null,
+  };
+}

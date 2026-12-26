@@ -69,6 +69,19 @@ uv run python -m tenerife.trace 9-20261226T124000Z   # az API observation_id mez
 uv run python -m tenerife.storage.audit              # 1-es kilépési kód: eltérés vagy ismeretlen
 ```
 
+6. Felület, a `frontend` mappából, Node 22 vagy újabb, futó API mellett:
+
+```
+npm ci
+npm run dev                # http://127.0.0.1:5180, csak erről a gépről érhető el
+npm test                   # böngésző nélkül
+npm run e2e                # a telepített Edge-dzsel, 360 és 390 px, axe-ellenőrzéssel. Képek: test-results/
+```
+
+A böngészős tesztek szintetikus adatból dolgoznak, élő API nem kell hozzájuk.
+
+Az állomásjegyzék (`providers/stations.json`) frissítése új leltárból: `uv run python -m tenerife.ingestion.inventory stations ../raw-data/UJ-MAPPA > src/tenerife/providers/stations.json`
+
 Az egyeztetés naponta egyszer, 01:00 UTC után magától fut, ha a gyűjtő megy.
 
 Állapot (`docker compose --profile core exec postgres psql -U postgres -d tenerife`):

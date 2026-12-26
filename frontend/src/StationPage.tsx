@@ -1,0 +1,187 @@
+import type { History, Latest, StationLatest } from "./api";
+import { historyUrl, stationUrl } from "./api";
+import { Chart } from "./Chart";
+import { altitudeText, timeText, windFrom } from "./format";
+import { current } from "./freshness";
+import { useLive } from "./live";
+import { Notice, Source } from "./Notice";
+import { Value } from "./Value";
+
+const SENSORS: [string, string][] = [
+  ["TEMP", "Léghőmérséklet"],
+  ["HUM", "Páratartalom"],
+  ["RAIN", "Eső"],
+  ["WSP", "Szél"],
+  ["WDR", "Szélirány"],
+  ["RAD", "Napsugárzás"],
+];
+
+export function StationPage({ id }: { id: string }) {
+  const live = useLive<StationLatest>(stationUrl(id));
+  const { data, now } = live;
+  const temperature = data?.measurements.find((m) => m.measurement === "TEMP");
+  const stream = temperature?.stream_id;
+  if (live.unknown && data === null)
+    return (
+      <main className="page">
+        <header className="station">
+          <Back />
+          <h1>Nincs ilyen állomás</h1>
+        </header>
+      </main>
+    );
+  const station = data?.station;
+  return (
+    <main className="page">
+      <header className="station">
+        <Back />
+        <h1>{station?.name ?? "Állomás"}</h1>
+        {station && (
+          <p>
+            {altitudeText(station.altitude_m)} m, {station.municipality}, Cabildo-állomás (
+            {station.source_name}), {station.installed_on.slice(0, 4)} óta
+          </p>
+        )}
+        {temperature && <Big latest={temperature} now={now} />}
+      </header>
+      <Notice live={live} />
+      {station && !station.clock_proven && (
+        <p className="notice">
+          Ennek az állomásnak az órája nem igazolt, ezért nem mutatunk tőle mérést.
+        </p>
+      )}
+      {stream !== undefined && <Day key={stream} station={id} stream={stream} />}
+      {data && station?.clock_proven && (
+        <dl className="sensors">
+          {SENSORS.filter(([alias]) => station.sensors.includes(alias))
+            .filter(([alias]) => alias !== "TEMP" || !temperature)
+            .map(([alias, label]) => (
+              <Sensor
+                key={alias}
+                label={label}
+                latest={data.measurements.find((m) => m.measurement === alias)}
+                now={now}
+              />
+            ))}
+        </dl>
+      )}
+      {data?.measurements.some((m) => m.measurement === "RAIN") && (
+        <p className="source">Az eső a műszer egyetlen, adott időpontú értéke, nem napi összeg.</p>
+      )}
+      <Source />
+    </main>
+  );
+}
+
+function Back() {
+  return (
+    <a className="back" href="#/">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <path d="M11 3L5 9l6 6" />
+      </svg>
+      Orotava-völgy
+    </a>
+  );
+}
+
+const when = (latest: Latest, now: number | null) => {
+  const at = Date.parse(latest.observed_at);
+  return timeText(at, now ?? at);
+};
+
+function Big({ latest, now }: { latest: Latest; now: number | null }) {
+  const shown = current(latest, now);
+  const notes =
+    shown.kind === "value"
+      ? [shown.raw ? "nyers" : "ellenőrzött", ...(shown.older ? ["régebbi mérés"] : [])]
+      : [];
+  const size = shown.kind === "value" ? Math.min(92, 440 / shown.text.length) : 0;
+  return (
+    <div className="big">
+      {shown.kind === "value" ? (
+        <span style={{ fontSize: size }}>
+          <Value text={shown.text} unit={shown.unit} />
+        </span>
+      ) : (
+        <span className="absent">{shown.reason}</span>
+      )}
+      <span className="when">
+        {shown.kind === "value" ? "mérve" : "utolsó mérés"}
+        <strong>{when(latest, now)}</strong>
+        {notes.join(", ")}
+      </span>
+    </div>
+  );
+}
+
+function Day({ station, stream }: { station: string; stream: number }) {
+  const live = useLive<History>(historyUrl(station, stream));
+  if (live.data === null)
+    return live.failed || live.unknown ? (
+      <p className="notice">A mai mérések most nem érhetők el.</p>
+    ) : null;
+  return (
+    <>
+      <Chart history={live.data} now={live.now} />
+      {live.failed && (
+        <p className="source">
+          A grafikon {timeText(Date.parse(live.data.as_of), live.now ?? Date.parse(live.data.as_of))}
+          -kor frissült utoljára.
+        </p>
+      )}
+    </>
+  );
+}
+
+function Sensor({
+  label,
+  latest,
+  now,
+}: {
+  label: string;
+  latest: Latest | undefined;
+  now: number | null;
+}) {
+  if (!latest)
+    return (
+      <div>
+        <dt>{label}</dt>
+        <dd className="absent">nincs betöltött mérés</dd>
+      </div>
+    );
+  const shown = current(latest, now);
+  const older = shown.kind === "value" && shown.older;
+  return (
+    <div>
+      <dt>
+        {label}, {when(latest, now)}
+        {older && ", régebbi"}
+        {shown.kind === "value" && !shown.raw && ", ellenőrzött"}
+      </dt>
+      {shown.kind === "value" ? (
+        <dd>
+          <Value text={shown.text} unit={shown.unit} />
+          {latest.measurement === "WDR" && <Arrow text={shown.text} />}
+        </dd>
+      ) : (
+        <dd className="absent">{shown.reason}</dd>
+      )}
+    </div>
+  );
+}
+
+/** Points where the wind goes. The value itself says where it comes from. */
+function Arrow({ text }: { text: string }) {
+  const degrees = Number(text);
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      role="img"
+      aria-label={windFrom(degrees)}
+    >
+      <path d="M12 21V3M6 9l6-6 6 6" transform={`rotate(${degrees + 180} 12 12)`} />
+    </svg>
+  );
+}

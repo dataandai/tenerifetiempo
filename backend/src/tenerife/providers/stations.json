@@ -1,0 +1,1131 @@
+{
+ "catalogued_on": "2026-12-26",
+ "stations": [
+  {
+   "station": "1",
+   "name": "ARICO_01",
+   "municipality": "Arico",
+   "altitude": "135.0",
+   "latitude": "28.131",
+   "longitude": "-16.472139",
+   "installed_on": "1996-09-10",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "2",
+   "name": "GALLETAS",
+   "municipality": "Arona",
+   "altitude": "95.0",
+   "latitude": "28.0406074763221",
+   "longitude": "-16.653235658342055",
+   "installed_on": "1996-08-20",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "5",
+   "name": "GUIAIS01",
+   "municipality": "Guía de Isora",
+   "altitude": "476.0",
+   "latitude": "28.191165",
+   "longitude": "-16.779196",
+   "installed_on": "1996-08-19",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "7",
+   "name": "OROTAV01",
+   "municipality": "La Orotava",
+   "altitude": "214.0",
+   "latitude": "28.40657674111988",
+   "longitude": "-16.514323028739682",
+   "installed_on": "1996-08-16",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "9",
+   "name": "HELECHO1",
+   "municipality": "Arico",
+   "altitude": "930.0",
+   "latitude": "28.216946",
+   "longitude": "-16.490603",
+   "installed_on": "1997-11-13",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "10",
+   "name": "RAVELO01",
+   "municipality": "El Sauzal",
+   "altitude": "922.0",
+   "latitude": "28.454984",
+   "longitude": "-16.409038",
+   "installed_on": "1998-05-29",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "11",
+   "name": "TEJINA01",
+   "municipality": "San Cristóbal de La Laguna",
+   "altitude": "69.0",
+   "latitude": "28.53235755880462",
+   "longitude": "-16.39553829079091",
+   "installed_on": "1998-05-29",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "12",
+   "name": "GUAN1HA1",
+   "municipality": "Icod de los Vinos",
+   "altitude": "17.0",
+   "latitude": "28.37903962361776",
+   "longitude": "-16.734752238544502",
+   "installed_on": "1998-05-29",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "13",
+   "name": "VILAFLOR",
+   "municipality": "Vilaflor",
+   "altitude": "1258.0",
+   "latitude": "28.14421887515193",
+   "longitude": "-16.62806642189878",
+   "installed_on": "1999-02-10",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "54",
+   "name": "TOPONEGR",
+   "municipality": "Güímar",
+   "altitude": "280.0",
+   "latitude": "28.326394",
+   "longitude": "-16.405642",
+   "installed_on": "2003-06-30",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "55",
+   "name": "ABONACOP",
+   "municipality": "Arico",
+   "altitude": "410.0",
+   "latitude": "28.172219",
+   "longitude": "-16.488439",
+   "installed_on": "2003-02-05",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "56",
+   "name": "TEGUESTE",
+   "municipality": "Tegueste",
+   "altitude": "400.0",
+   "latitude": "28.507142",
+   "longitude": "-16.358632",
+   "installed_on": "2003-02-11",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "57",
+   "name": "LLANITOP",
+   "municipality": "Icod de los Vinos",
+   "altitude": "475.0",
+   "latitude": "28.364708",
+   "longitude": "-16.694771",
+   "installed_on": "2003-02-12",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "58",
+   "name": "RATINO 01",
+   "municipality": "La Orotava",
+   "altitude": "380.0",
+   "latitude": "28.38042984063693",
+   "longitude": "-16.54181014731114",
+   "installed_on": "2003-02-21",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "60",
+   "name": "ELVIENTO",
+   "municipality": "Güímar",
+   "altitude": "78.0",
+   "latitude": "28.298157",
+   "longitude": "-16.388571",
+   "installed_on": "2022-03-03",
+   "sensors": [
+    "RAIN",
+    "WSP"
+   ]
+  },
+  {
+   "station": "61",
+   "name": "ANAVISTH",
+   "municipality": "Arafo",
+   "altitude": "700.0",
+   "latitude": "28.34192236243308",
+   "longitude": "-16.433264104157388",
+   "installed_on": "2004-04-22",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "62",
+   "name": "TRIGOTH",
+   "municipality": "Los Silos",
+   "altitude": "450.0",
+   "latitude": "28.35145",
+   "longitude": "-16.8034521",
+   "installed_on": "2004-04-22",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "63",
+   "name": "URSULATH",
+   "municipality": "Santa Úrsula",
+   "altitude": "550.0",
+   "latitude": "28.41046666964356",
+   "longitude": "-16.49470829470704",
+   "installed_on": "2004-04-22",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "64",
+   "name": "HOYOSTH",
+   "municipality": "Santiago del Teide",
+   "altitude": "990.0",
+   "latitude": "28.30537451512538",
+   "longitude": "-16.80554495238232",
+   "installed_on": "2004-04-22",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "65",
+   "name": "PALMATH",
+   "municipality": "Buenavista del Norte",
+   "altitude": "556.0",
+   "latitude": "28.3370310306053",
+   "longitude": "-16.852060071376172",
+   "installed_on": "2004-04-22",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "66",
+   "name": "TACORTH",
+   "municipality": "Tacoronte",
+   "altitude": "694.0",
+   "latitude": "28.475146",
+   "longitude": "-16.393598",
+   "installed_on": "2004-04-27",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "67",
+   "name": "MATANTH",
+   "municipality": "La Matanza de Acentejo",
+   "altitude": "650.0",
+   "latitude": "28.4494524261844",
+   "longitude": "-16.4379904049174",
+   "installed_on": "2004-03-23",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "68",
+   "name": "VICTOTH",
+   "municipality": "La Victoria de Acentejo",
+   "altitude": "825.0",
+   "latitude": "28.42115686071251",
+   "longitude": "-16.450062556789703",
+   "installed_on": "2004-06-15",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "69",
+   "name": "SUERTETH",
+   "municipality": "La Orotava",
+   "altitude": "551.0",
+   "latitude": "28.37287519265395",
+   "longitude": "-16.541874347900148",
+   "installed_on": "2004-05-25",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "70",
+   "name": "BENIJTH",
+   "municipality": "La Orotava",
+   "altitude": "906.0",
+   "latitude": "28.36148455137196",
+   "longitude": "-16.546749854091445",
+   "installed_on": "2004-05-07",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "71",
+   "name": "PALOBTH",
+   "municipality": "Los Realejos",
+   "altitude": "595.0",
+   "latitude": "28.368476",
+   "longitude": "-16.577253",
+   "installed_on": "2004-05-06",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "73",
+   "name": "REDONTH",
+   "municipality": "Icod de los Vinos",
+   "altitude": "525.0",
+   "latitude": "28.35107",
+   "longitude": "-16.698333",
+   "installed_on": "2004-04-25",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "74",
+   "name": "CHIOTH",
+   "municipality": "Guía de Isora",
+   "altitude": "735.0",
+   "latitude": "28.2333391114064",
+   "longitude": "-16.789239397517463",
+   "installed_on": "2004-05-19",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "75",
+   "name": "GUIATH",
+   "municipality": "Guía de Isora",
+   "altitude": "1032.0",
+   "latitude": "28.22306443725068",
+   "longitude": "-16.752673019760095",
+   "installed_on": "2004-04-15",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "76",
+   "name": "POZOTH",
+   "municipality": "Guía de Isora",
+   "altitude": "700.0",
+   "latitude": "28.200183",
+   "longitude": "-16.763093",
+   "installed_on": "2004-04-16",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "77",
+   "name": "PINALTH",
+   "municipality": "Granadilla de Abona",
+   "altitude": "850.0",
+   "latitude": "28.12699883284683",
+   "longitude": "-16.60589806308758",
+   "installed_on": "2004-05-13",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "78",
+   "name": "SMIGTH",
+   "municipality": "Granadilla de Abona",
+   "altitude": "505.0",
+   "latitude": "28.098973",
+   "longitude": "-16.584506",
+   "installed_on": "2004-06-08",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "80",
+   "name": "BADAJTH",
+   "municipality": "Güímar",
+   "altitude": "430.0",
+   "latitude": "28.301448",
+   "longitude": "-16.426582",
+   "installed_on": "2004-07-07",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "81",
+   "name": "MENATH",
+   "municipality": "Güímar",
+   "altitude": "518.0",
+   "latitude": "28.271507",
+   "longitude": "-16.416243",
+   "installed_on": "2004-07-13",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "82",
+   "name": "URSUMEDI",
+   "municipality": "Santa Úrsula",
+   "altitude": "530.0",
+   "latitude": "28.41757566953651",
+   "longitude": "-16.47759686235713",
+   "installed_on": "2007-06-11",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "83",
+   "name": "URSUBAJA",
+   "municipality": "Santa Úrsula",
+   "altitude": "205.0",
+   "latitude": "28.43283199529333",
+   "longitude": "-16.49047916257109",
+   "installed_on": "2007-06-11",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "85",
+   "name": "ICOR",
+   "municipality": "Arico",
+   "altitude": "381.0",
+   "latitude": "28.20762186064576",
+   "longitude": "-16.456562015410327",
+   "installed_on": "2007-06-28",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "86",
+   "name": "ELROSARIO",
+   "municipality": "El Rosario",
+   "altitude": "655.0",
+   "latitude": "28.457313",
+   "longitude": "-16.338353",
+   "installed_on": "2009-04-06",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "87",
+   "name": "AGUAMANSA_MA",
+   "municipality": "La Orotava",
+   "altitude": "1065.0",
+   "latitude": "28.361545",
+   "longitude": "-16.497018",
+   "installed_on": "2009-04-17",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "88",
+   "name": "GAITERO_MA",
+   "municipality": "La Victoria de Acentejo",
+   "altitude": "1744.0",
+   "latitude": "28.39470099050659",
+   "longitude": "-16.43330078875124",
+   "installed_on": "2009-09-18",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "89",
+   "name": "CHAVAO_MA",
+   "municipality": "Guía de Isora",
+   "altitude": "2071.0",
+   "latitude": "28.21981767214626",
+   "longitude": "-16.705394975369472",
+   "installed_on": "2009-09-18",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "90",
+   "name": "PICACHO_MA",
+   "municipality": "Arico",
+   "altitude": "1654.0",
+   "latitude": "28.22425625456441",
+   "longitude": "-16.52116740178451",
+   "installed_on": "2009-11-26",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "91",
+   "name": "GALECUBO_N",
+   "municipality": "El Tanque",
+   "altitude": "880.0",
+   "latitude": "28.347598",
+   "longitude": "-16.794801",
+   "installed_on": "2010-01-28",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "92",
+   "name": "SANTA_CRUZ",
+   "municipality": "Santa Cruz de Tenerife",
+   "altitude": "136.0",
+   "latitude": "28.46244764772391",
+   "longitude": "-16.27327781540953",
+   "installed_on": "2010-06-01",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "93",
+   "name": "HOYA_GRANDE",
+   "municipality": "Adeje",
+   "altitude": "130.0",
+   "latitude": "28.14268790447368",
+   "longitude": "-16.779473272010705",
+   "installed_on": "2010-06-24",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "94",
+   "name": "TOPO_MA",
+   "municipality": "Vilaflor",
+   "altitude": "1833.0",
+   "latitude": "28.17188024705654",
+   "longitude": "-16.65146131618019",
+   "installed_on": "2010-07-29",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "95",
+   "name": "ALCALA",
+   "municipality": "Guía de Isora",
+   "altitude": "30.0",
+   "latitude": "28.21102835862745",
+   "longitude": "-16.829648714442442",
+   "installed_on": "2011-01-25",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "96",
+   "name": "ARAYA",
+   "municipality": "Candelaria",
+   "altitude": "525.0",
+   "latitude": "28.37049730657404",
+   "longitude": "-16.39747556920929",
+   "installed_on": "2011-04-01",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "97",
+   "name": "TAGANANA",
+   "municipality": "Santa Cruz de Tenerife",
+   "altitude": "300.0",
+   "latitude": "28.5599059971053",
+   "longitude": "-16.227997409615455",
+   "installed_on": "2011-06-24",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "98",
+   "name": "DRAGO",
+   "municipality": "Icod de los Vinos",
+   "altitude": "220.0",
+   "latitude": "28.36683634224936",
+   "longitude": "-16.72233004421264",
+   "installed_on": "2011-09-01",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "101",
+   "name": "IGUESTE",
+   "municipality": "Santa Cruz de Tenerife",
+   "altitude": "75.0",
+   "latitude": "28.53230409888186",
+   "longitude": "-16.157322322606888",
+   "installed_on": "2011-09-01",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "102",
+   "name": "BVISTA02",
+   "municipality": "Buenavista del Norte",
+   "altitude": "66.0",
+   "latitude": "28.38136007035851",
+   "longitude": "-16.84592194819379",
+   "installed_on": "2013-03-01",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "103",
+   "name": "SILOS",
+   "municipality": "Los Silos",
+   "altitude": "50.0",
+   "latitude": "28.37600361069772",
+   "longitude": "-16.82226160045161",
+   "installed_on": "2013-06-18",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "105",
+   "name": "BAILADERO",
+   "municipality": "Santa Cruz de Tenerife",
+   "altitude": "720.0",
+   "latitude": "28.55019174614773",
+   "longitude": "-16.200384965240573",
+   "installed_on": "2014-02-14",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "106",
+   "name": "REALETH_N",
+   "municipality": "El Rosario",
+   "altitude": "800.0",
+   "latitude": "28.372963",
+   "longitude": "-16.613027",
+   "installed_on": "2015-02-23",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "181",
+   "name": "ERES",
+   "municipality": "Fasnia",
+   "altitude": "105.0",
+   "latitude": "28.229661",
+   "longitude": "-16.41734500000007",
+   "installed_on": "2018-03-01",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "190",
+   "name": "LAGUNA",
+   "municipality": "San Cristóbal de La Laguna",
+   "altitude": "559.0",
+   "latitude": "28.477917",
+   "longitude": "-16.319435999999996",
+   "installed_on": "2018-06-19",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "194",
+   "name": "LaQuinta",
+   "municipality": "Garachico",
+   "altitude": "40.0",
+   "latitude": "28.372605",
+   "longitude": "-16.773251",
+   "installed_on": "2020-11-02",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "198",
+   "name": "Imetos_Ravelo",
+   "municipality": "El Sauzal",
+   "altitude": "713.0",
+   "latitude": "28.463056",
+   "longitude": "-16.421888",
+   "installed_on": "2022-04-25",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "199",
+   "name": "Imetos_Tacoronte",
+   "municipality": "Tacoronte",
+   "altitude": "455.0",
+   "latitude": "28.477069",
+   "longitude": "-16.420818",
+   "installed_on": "2022-04-25",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "201",
+   "name": "Imetos_Trevejos",
+   "municipality": "Vilaflor",
+   "altitude": "1276.0",
+   "latitude": "28.14077",
+   "longitude": "-16.65483",
+   "installed_on": "2022-04-27",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "204",
+   "name": "Imetos_Mazape",
+   "municipality": "San Juan de la Rambla",
+   "altitude": "381.9",
+   "latitude": "28.385072",
+   "longitude": "-16.642024",
+   "installed_on": "2022-09-24",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WSP"
+   ]
+  },
+  {
+   "station": "207",
+   "name": "Llanadas",
+   "municipality": "Los Realejos",
+   "altitude": "1075.0",
+   "latitude": "28.346523",
+   "longitude": "-16.570326",
+   "installed_on": "2024-09-17",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "210",
+   "name": "Vilaflor_forestal",
+   "municipality": "Vilaflor",
+   "altitude": "1501.0",
+   "latitude": "28.16528934507092",
+   "longitude": "-16.63630131282806",
+   "installed_on": "2024-06-27",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "211",
+   "name": "Montaña_Correderas",
+   "municipality": "Santiago del Teide",
+   "altitude": "1652.0",
+   "latitude": "28.285151165148324",
+   "longitude": "-16.749112652778617",
+   "installed_on": "2024-06-27",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "212",
+   "name": "Ecomuseo",
+   "municipality": "El Tanque",
+   "altitude": "1122.0",
+   "latitude": "28.320151347967496",
+   "longitude": "-16.798656412839996",
+   "installed_on": "2024-05-01",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "213",
+   "name": "Siete_Fuentes",
+   "municipality": "Arico",
+   "altitude": "2050.0",
+   "latitude": "28.263369721996256",
+   "longitude": "-16.517843090772626",
+   "installed_on": "2024-06-27",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  },
+  {
+   "station": "215",
+   "name": "Teno_Alto",
+   "municipality": "Buenavista del Norte",
+   "altitude": "856.0",
+   "latitude": "28.3386",
+   "longitude": "-16.877",
+   "installed_on": "2026-07-17",
+   "sensors": [
+    "HUM",
+    "RAD",
+    "RAIN",
+    "TEMP",
+    "WDR",
+    "WSP"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,118 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { AS_OF, history, station, valley } from "../tests/fixtures";
+
+const outside: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  outside.length = 0;
+  page.on("request", (r) => {
+    if (!r.url().startsWith("http://127.0.0.1:5181/")) outside.push(r.url());
+  });
+  await page.clock.install({ time: new Date(AS_OF) });
+  await page.route("**/api/v1/valleys/orotava", (r) => r.fulfill({ json: valley() }));
+  await page.route("**/api/v1/stations/7/latest", (r) => r.fulfill({ json: station() }));
+  await page.route("**/api/v1/stations/7/history?*", (r) => r.fulfill({ json: history() }));
+});
+
+async function check(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready);
+  const { scroll, client, cut, small } = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+    cut: [...document.querySelectorAll("body *")]
+      .filter((e) => {
+        const box = e.getBoundingClientRect();
+        return box.width > 0 && (box.left < -0.5 || box.right > innerWidth + 0.5);
+      })
+      .map((e) => e.outerHTML.slice(0, 80)),
+    small: [...document.querySelectorAll("a, button, input")]
+      .filter((e) => e.getBoundingClientRect().height < 44)
+      .map((e) => e.outerHTML.slice(0, 80)),
+  }));
+  expect(scroll).toBe(client);
+  expect(cut).toEqual([]);
+  expect(small).toEqual([]);
+  // Includes the 4.5:1 text contrast.
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(outside).toEqual([]);
+  await page.screenshot({ path: `test-results/${test.info().project.name}-${name}.png`, fullPage: true });
+}
+
+/** Text of two siblings must not run into each other. */
+async function rowsDoNotOverlap(page: Page) {
+  const bad = await page.locator(".valley li a").evaluateAll((rows) =>
+    rows
+      .filter((row) => {
+        const [left, right] = [...row.children].map((c) => c.getBoundingClientRect());
+        const box = row.getBoundingClientRect();
+        return left!.right > right!.left || left!.top < box.top || left!.bottom > box.bottom;
+      })
+      .map((row) => row.textContent),
+  );
+  expect(bad).toEqual([]);
+}
+
+test("valley: values, reasons, times and all three modes", async ({ page }) => {
+  await page.goto("/");
+  const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await expect(row("Llanadas")).toContainText("15,66");
+  await expect(row("Llanadas")).toContainText("1075 m, 12:20");
+  await expect(row("Benijos")).toContainText("nincs friss mérés");
+  await expect(row("Benijos")).toContainText("jan. 14. 23:50");
+  await expect(row("Benijos").locator(".value")).toHaveCount(0);
+  await expect(row("Palo Blanco")).toContainText("nincs mérés");
+  await rowsDoNotOverlap(page);
+  await check(page, "volgy-most");
+  for (const [label, name] of [["Mai min.", "min"], ["Mai max.", "max"]] as const) {
+    await page.getByRole("button", { name: label }).click();
+    await rowsDoNotOverlap(page);
+    await check(page, `volgy-${name}`);
+  }
+  await expect(row("Aguamansa")).toContainText("hiányos nap");
+});
+
+test("station: chart with a gap, read by keyboard", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /El Rincón/ }).press("Enter");
+  await expect(page.getByRole("heading", { name: "El Rincón" })).toBeVisible();
+  await expect(page.locator(".big")).toContainText("15,66");
+  await expect(page.locator("circle.dot")).toHaveCount(62);
+  await expect(page.locator(".chart polyline, .chart path")).toHaveCount(0);
+  await check(page, "allomas");
+  const slider = page.getByRole("slider");
+  await slider.press("Home");
+  await expect(page.locator(".reading")).toHaveText("00:00 14 °C");
+  for (let n = 0; n < 18; n++) await slider.press("ArrowRight");
+  await expect(page.locator(".reading")).toHaveText("03:00 a műszer nem adott értéket");
+  await expect(page.locator("circle.chosen")).toHaveCount(0);
+  await expect(page.locator(".big")).toContainText("15,66");
+});
+
+test("T16: offline the numbers age and disappear", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("15,66")).toBeVisible();
+  await page.unroute("**/api/v1/valleys/orotava");
+  await page.route("**/api/v1/valleys/orotava", (r) => r.abort());
+  await page.clock.fastForward("01:00:00");
+  await expect(page.getByRole("status")).toContainText("Nincs kapcsolat. Utolsó frissítés: 12:25");
+  await expect(page.getByText("régebbi mérés").first()).toBeVisible();
+  await check(page, "volgy-offline");
+  await page.clock.fastForward("02:30:00");
+  await expect(page.getByText("15,66")).toHaveCount(0);
+  await expect(page.locator(".value")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("status")).toContainText("Nincs kapcsolat");
+  await expect(page.locator(".value")).toHaveCount(0);
+});
+
+test("an unknown station and a dead service say so", async ({ page }) => {
+  await page.route("**/api/v1/stations/999/latest", (r) =>
+    r.fulfill({ status: 404, json: { detail: "unknown_station" } }),
+  );
+  await page.route("**/api/v1/stations/58/latest", (r) => r.fulfill({ status: 503, json: {} }));
+  await page.goto("/#/allomas/999");
+  await expect(page.getByRole("heading", { name: "Nincs ilyen állomás" })).toBeVisible();
+  await page.goto("/#/allomas/58");
+  await expect(page.getByRole("status")).toContainText("Nem érhető el a mérési szolgáltatás");
+});

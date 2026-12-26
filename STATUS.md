@@ -2,14 +2,14 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0–M3 kész · M4 következik |
+| Mérföldkő | M0–M3 és M4a kész · M4b (térkép) következik |
 | Következő ellenőrzés | [R1](review/R1.md), [R2](review/R2.md) és [R3](review/R3.md) átadható. Külső review még nincs, az R0-é sem |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
-| Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Felület még nincs |
-| Ellenőrzött kódverzió | Az M3 commit, lásd `git log` |
-| Utolsó futás | 2026-12-26: 197 alap-, 119 adatbázis- és 17 Kafka–Flink-teszt PASS, ruff és mypy hibátlan |
+| Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy és Állomás nézet, `frontend/` |
+| Ellenőrzött kódverzió | Az M4a commit, lásd `git log` |
+| Utolsó futás | 2026-12-26: 214 alap- és 133 adatbázisteszt, 29 felület- és 8 böngészős teszt PASS, ruff, mypy és tsc hibátlan. A 17 Kafka–Flink-teszt az M3 commiton futott |
 | Legnagyobb nyitott kérdés | Az R3 a legfontosabb külső ellenőrzés, és még nem történt meg |
-| Következő művelet | M4: völgy és állomás nézet a telefonra. Előtte a Node frissítése (18.15 régi) |
+| Következő művelet | M4b: szigetszintű térkép. Előtte az alaptérkép forrásáról dönteni kell |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -27,6 +27,8 @@
 
 **M3:** relay → `raw.v1` → Flink SQL → `results.v1` → sink, ADR-003. T11–T13 és T15 kész. 6368 valódi sor visszajátszva, 0 eltérés. Élő próba kilőtt sinkkel és TaskManagerrel is hiánytalan. Memória kb. 1,6 GB. Részletek és a három megtalált hiba: [R3](review/R3.md).
 
+**M4a:** Völgy és Állomás nézet, `history`, `stations` és `valleys/orotava` végpont. T16 és T17 kész, T02 API- és kijelzési határa kész, T18-ból a méret, a billentyűzet és a kontraszt. Élő próba 2026-12-26 16:20–16:29 UTC: a völgy mind a 44 folyama friss, a Völgy nézet 8 kiírt száma a tárolt forrásbájtokkal egyezik (`trace`). Eltérések a tervtől: a nagy szám mindig a legfrissebb mérés, a csúszka értéke külön sorban áll. A `history` lapozás helyett legfeljebb 8 napos ablakot ad. A Térkép és a Tenger menüpontja csak a nézettel együtt jelenik meg. Az offline adat a már megnyitott oldalon működik, újranyitás hálózat nélkül az M4c-ben jön.
+
 **Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden lekérés bizonyítékként tárolja a nap összes sorát, 367 bájt/sor, a tervezett ütemmel kb. 270 MB/nap, a napi egyeztetéssel további kb. 50 MB (számított). Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
 **Döntések, amelyeket a DATA.md nem írt elő pontosan:**
@@ -36,7 +38,7 @@
 - A forrásidő legfeljebb 5 perccel lehet későbbi a fogadás idejénél, azon túl `time_in_future`.
 - Validált érték nyers nélkül: karantén, rejtve marad. Ádám 2026-12-26-án megerősítette, ADR-001.
 
-**Függő:** időszak eleje vagy vége a címkében, 9 állomás időpróbája, valós 429, Portus-feltételek, IOC-értékek kiírása (M5).
+**Függő:** az eső (`RAIN`) jelentése: tízperces összeg vagy számláló, addig napi eső nincs. A mérési API licence (CC BY a brief szerint, a katalógusé igazolt). időszak eleje vagy vége a címkében, 9 állomás időpróbája, valós 429, Portus-feltételek, IOC-értékek kiírása (M5).
 
 **Eltérés a brieftől:** a dokumentált 10 kérés/perc miatt lépcsőzetes gyűjtés: völgy minden szenzora 10, többi állomás TEMP 30 percenként, a többi szenzor megnyitáskor. Ádám elfogadta.
 

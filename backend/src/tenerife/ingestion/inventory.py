@@ -2,6 +2,8 @@
 
     python -m tenerife.ingestion.inventory fetch ../raw-data/m2c-inventory
     python -m tenerife.ingestion.inventory report ../raw-data/m2c-inventory
+    python -m tenerife.ingestion.inventory stations ../raw-data/m2c-inventory \\
+        > src/tenerife/providers/stations.json
 
 ``fetch`` sends about 270 live requests in 35 minutes and skips the answers it
 already has. Do not run it next to the collector: the request limit is shared.
@@ -184,12 +186,35 @@ def report(folder: Path) -> str:
     return "\n".join(lines)
 
 
+def catalogue(folder: Path) -> str:
+    """The station list as the JSON file of providers/stations.py."""
+    listed = load(folder, "stations")
+    assert listed is not None
+    rows = [
+        {
+            "station": row["id_weatherstation"],
+            "name": row["name"].strip(),
+            "municipality": row["municipality_name"].strip(),
+            "altitude": row["altitude"],
+            "latitude": row["latitude"],
+            "longitude": row["longitude"],
+            "installed_on": row["date_install"][:10],
+            "sensors": sorted(sensors(folder, row["id_weatherstation"])),
+        }
+        for row in sorted(stations(folder), key=lambda row: int(row["id_weatherstation"]))
+    ]
+    found = {"catalogued_on": f"{listed.received_at:%Y-%m-%d}", "stations": rows}
+    return json.dumps(found, ensure_ascii=False, indent=1)
+
+
 def main() -> int:
     match sys.argv[1:]:
         case ["fetch", folder]:
             asyncio.run(collect(Path(folder)))
         case ["report", folder]:
             print(report(Path(folder)))
+        case ["stations", folder]:
+            print(catalogue(Path(folder)))
         case _:
             print(__doc__)
             return 2

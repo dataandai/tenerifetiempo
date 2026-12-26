@@ -53,3 +53,7 @@ Az ablak minden időpontja pontosan egybe kerül: `equal`, `different`, `local_m
 - `freshness`: `fresh` 30 percig, `older` 3 óráig, utána `expired`, jövőbeli mérésnél `time_error`. Az utolsó kettőnél nincs szám, a mérési idő megmarad.
 - `source_empty_at`: a forrásnak van későbbi sora, de érték nélkül.
 - `projection_version`: csak ugyanazon a folyamon belül hasonlítható össze.
+- `latest`: mérésenként a legutóbb mért folyam. Lecserélt szenzor régi folyama nem látszik.
+- `history`: egy folyam `[from, to)` ablaka, alapból a mai kanári nap, legfeljebb 8 nap. `points`: minden döntés, a konfliktus is. `missing`: a tízperces rács üres időpontjai, `source_empty` (a forrás sora üres) vagy `not_received`. Az utolsó 30 percet csak akkor számítja hiánynak, ha későbbi sor már van.
+- `lowest`, `highest`: az ablak mért szélsőértéke a saját idejével, egyezésnél a legkorábbi. `complete` hamis, ha bármely várt időpontnak nincs értéke.
+- `clock_proven` hamis: az állomás órája nem igazolt, nem gyűjtjük.

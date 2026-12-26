@@ -4,7 +4,7 @@ The published OpenAPI schema does not match the real response. This follows the
 shape observed on 2026-12-25 (docs/discovery.md, section 2).
 """
 
-from datetime import date, datetime, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 from typing import Any
 
 from tenerife.domain.model import (
@@ -31,6 +31,7 @@ class UnknownSensor(ResponseError):
 PROVIDER = "cabildo"
 BASE_URL = "https://datos.tenerife.es/api/meteo/latest"
 TIME_RULE = "cabildo-utc-v1"
+EVERY = timedelta(minutes=10)  # one measurement per sensor
 # Stations whose clock passed all three checks of timeproof.py on 2026-12-26
 # (docs/allomasok.md, review/ADR-002.md). Any other station is not collected.
 PROVEN_UTC = frozenset(

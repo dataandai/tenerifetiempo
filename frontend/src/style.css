@@ -1,0 +1,70 @@
+:root {
+  --ink: #15181b;
+  --soft: #4b5258;
+  --line: #d5d9dc;
+  --measured: #b0105a;
+  --narrow: "Barlow Semi Condensed", "Barlow", sans-serif;
+  color: var(--ink);
+  background: #fff;
+  font: 16px/1.4 Barlow, sans-serif;
+}
+* { box-sizing: border-box; }
+body, h1, h2, p, ol, dl, dd { margin: 0; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--measured); outline-offset: 2px; }
+.page { max-width: 480px; margin: 0 auto; padding-bottom: 24px; }
+h1 { font: 600 34px/1.05 var(--narrow); }
+h2 { font-size: 16px; font-weight: 600; }
+.small, .source { font-size: 14px; line-height: 1.35; color: var(--soft); }
+.source { margin: 14px 20px 0; }
+.notice { margin: 0 20px 12px; padding: 10px 12px; border: 1.5px solid var(--ink); font-weight: 500; }
+.value { font-family: var(--narrow); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.absent { color: var(--soft); font: 500 15px/1.3 Barlow, sans-serif; }
+svg text { font: 13px Barlow, sans-serif; fill: var(--soft); }
+svg .ink { stroke: var(--ink); stroke-width: 1.5; }
+svg .dot { fill: var(--measured); }
+
+.title { padding: 24px 20px 12px; }
+.title p { margin-top: 4px; font-size: 15px; color: var(--soft); }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 20px 12px; border: 1.5px solid var(--ink); }
+.modes button { min-height: 44px; border: 0; background: #fff; color: var(--ink); font: 600 16px Barlow, sans-serif; cursor: pointer; }
+.modes button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.valley { display: flex; padding: 0 20px 0 14px; }
+.scale { flex: none; }
+.leader { stroke: var(--measured); stroke-width: 1.5; fill: none; }
+.valley ol { flex: 1; min-width: 0; padding: 0; list-style: none; }
+.valley li { height: 76px; border-bottom: 1px solid var(--line); }
+.valley li a { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 4px; text-decoration: none; }
+.where { min-width: 0; display: flex; flex-direction: column; }
+.name { font-size: 17px; font-weight: 600; line-height: 1.2; text-decoration: underline; text-underline-offset: 3px; }
+.valley .value { font-size: 32px; }
+.valley .unit { font-size: 17px; font-weight: 500; }
+.valley .absent { max-width: 84px; text-align: right; }
+
+.station { background: var(--ink); color: #fff; padding: 8px 20px 20px; margin-bottom: 14px; }
+.station h1 { margin-top: 4px; overflow-wrap: anywhere; }
+.station p { margin-top: 4px; font-size: 15px; color: #cdd2d6; }
+.station :focus-visible { outline-color: #fff; }
+.back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-right: 8px; font-weight: 500; text-decoration: none; }
+.back svg, .sensors svg { fill: none; stroke: currentColor; stroke-width: 2.2; }
+.big { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 12px; }
+.big .value { display: block; line-height: 0.9; }
+.big .unit { font-size: 34px; font-weight: 500; }
+.big .absent { color: #fff; font-size: 24px; }
+.when { margin-left: auto; text-align: right; font-size: 15px; line-height: 1.35; }
+.when strong { display: block; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.chart { padding: 0 20px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.grid { stroke: var(--line); }
+.chosen { fill: var(--ink); stroke: #fff; stroke-width: 2; }
+.chart input { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.reading { font-size: 20px; font-variant-numeric: tabular-nums; }
+.extremes, .sensors { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+.extremes { margin: 8px 0; }
+dt { font-size: 14px; color: var(--soft); }
+.extremes dd { font: 600 22px/1.2 var(--narrow); }
+.sensors { margin: 14px 20px 0; border-top: 1.5px solid var(--ink); }
+.sensors > div { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.sensors dd { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.sensors .value { font-size: 28px; line-height: 1.15; }
