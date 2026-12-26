@@ -4,7 +4,7 @@
 - Vizsgált állapot: `main`, `104dd8c`, helyi módosítás nélkül. Az „előtte” oszlop erre vonatkozik
 - A review által M4a-ként megadott `5ff1047` a kiinduló csomag. Az M4a commitja `8d55e3e`, az M4b–c-é `104dd8c`
 - Javítások: `a5a937b` (P0-01, P0-02, P1-01), `609d4bc` (P1-02, P1-03, P1-04), `bd9559a` (Kafka–Flink- és böngészős tesztek). A P2-tételeknél nem változott kód
-- Hiba csak eldobható tesztadatbázisban és teszt-topicokban volt. A fejlesztői adatból csak mentés és olvasás történt
+- Hiba csak eldobható tesztadatbázisban és teszt-topicokban volt. A fejlesztői adatból a javítás közben csak mentés és olvasás történt, a migrációja utána futott le
 
 ## Összefoglaló
 
@@ -103,6 +103,8 @@ Ellenőrzés a fejlesztői adaton: a Kafkában 1096 bájt soronként. A 30 és 3
 
 **Visszaállítási próba:** a fejlesztői adatbázis mentése 2,6 MB. Külön konténerbe visszaállítva 1,4 s, a két migráció 1,4 s, `verify` 0 eltérés, nézet újraépítése 0 eltérés.
 
+**A fejlesztői adatbázis migrációja (2026-12-26, a review-válasz első változata után):** friss mentés, majd 0006 → 0008. A sorok száma minden korábbi táblában változatlan, `verify`: 256 válasz, 64 167 sor, 0 eltérés. Az élő gyűjtés ezen a sémán még nem futott.
+
 **Feladatok archiválása:** a visszaállított másolaton 40 napot előreléptetve a tervező 475 pótló feladatot írt elő 3705 napra. Miután ezeket késznek jelöltük, 0 maradt. A `done` sorok törlése után újra 476. Tehát ma nem szabad törölni őket.
 
 **Javaslat, sorrendben:**
@@ -144,7 +146,6 @@ Tiszta klónból, a `bd9559a` commiton, a frontend ugyanezen a commiton a munkaf
 
 **NOT RUN**
 
-- A fejlesztői adatbázis migrációja. A visszaállított másolaton sikeres, az élesben használt fejlesztői példányon még hátravan
 - Élő próba a Cabildo-forrással ezen a commiton
 - Valódi telefon, iPhone, HTTPS és Linux
 - 12 órás szünet a Kafka–Flink-úton (T14)

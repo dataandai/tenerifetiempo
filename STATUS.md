@@ -9,7 +9,7 @@
 | Ellenőrzött kódverzió | `bd9559a` |
 | Utolsó futás | 2026-12-26: 221 alap-, 189 adatbázis-, 19 Kafka–Flink-, 66 felület- és 28 böngészős teszt PASS, ruff, mypy és tsc hibátlan |
 | Legnagyobb nyitott kérdés | Megőrzési szabály: a tervezett ütem kb. 815 MB/nap a PostgreSQL-ben |
-| Következő művelet | A fejlesztői adatbázis migrálása (0007, 0008), utóellenőrzés, majd M5 Ádám jóváhagyásával |
+| Következő művelet | Független utóellenőrzés, majd M5 Ádám jóváhagyásával |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -31,7 +31,7 @@
 
 **M4b–c:** szigettérkép mind a 68 állomással, beépített OpenStreetMap-partvonallal, külső kérés nélkül. Telepíthető, hálózat nélkül is indul, az API válaszait a service worker nem tárolja. Az 51 további igazolt állomás hőmérője 30 percenként gyűlik. Élő egyezés 58/58. Határok és kérdések: [R4](review/R4.md). Nyitott: a völgyön kívüli többi szenzor lekérése az oldal megnyitásakor.
 
-**M4.5:** a review két P0 és négy P1 tétele valós volt, mind javítva. A sink csak a tárolt válasszal egyező sort fogad el ([ADR-004](review/ADR-004.md)), egy elakadt válasz nem tartja fel a többit, visszaállítás után új adatbázis-korszak kell, és használhatatlan állomás régi száma sehol sem látszik. 256 korábbi válasz 64 167 sora utólag ellenőrizve, 0 eltérés. **A program a 0008-as sémát várja, a fejlesztői adatbázis még 0006-os.**
+**M4.5:** a review két P0 és négy P1 tétele valós volt, mind javítva. A sink csak a tárolt válasszal egyező sort fogad el ([ADR-004](review/ADR-004.md)), egy elakadt válasz nem tartja fel a többit, visszaállítás után új adatbázis-korszak kell, és használhatatlan állomás régi száma sehol sem látszik. 256 korábbi válasz 64 167 sora utólag ellenőrizve, 0 eltérés. A fejlesztői adatbázis 2026-12-26-án 0008-ra migrálva: a sorok száma minden korábbi táblában változatlan, a `verify` 0 eltérést adott.
 
 **Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden élő lekérés két nap összes sorát tárolja bizonyítékként. Mért arányból kb. 815 MB/nap a PostgreSQL-ben, a Kafkában 7 nap alatt kb. 16 GB. A korábbi 320 MB/nap téves volt. Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
