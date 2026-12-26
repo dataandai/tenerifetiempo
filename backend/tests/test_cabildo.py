@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 
 from tenerife.domain.decide import project
-from tenerife.providers.cabildo import ParsedReadings, ResponseError, parse_readings
+from tenerife.domain.model import ParsedReadings
+from tenerife.providers.cabildo import ResponseError, parse_readings
 
 BODY = (Path(__file__).parent / "fixtures" / "cabildo_mixed.synthetic.json").read_bytes()
 
@@ -69,3 +70,12 @@ def test_unusable_body_is_an_error_not_an_empty_result(body: bytes) -> None:
 def test_answer_for_another_sensor_is_rejected() -> None:
     with pytest.raises(ResponseError):
         parse(sensor="1")
+
+
+@pytest.mark.parametrize("token", ["1e99999999999999999999", "1e200000", "-1e-200000", "1" * 500])
+def test_an_absurd_number_is_quarantined_and_does_not_hide_good_rows(token: str) -> None:
+    parsed = parse(
+        BODY.replace(b'"observation_value":0.0', f'"observation_value":{token}'.encode())
+    )
+    assert len(parsed.rows) == 4
+    assert [q.code for q in parsed.quarantined].count("value_not_a_number") == 2

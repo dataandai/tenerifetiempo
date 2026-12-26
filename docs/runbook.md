@@ -1,0 +1,72 @@
+# Üzemeltetés helyben
+
+Csak olyan parancs szerepel itt, amelyet lefuttattunk (2026-12-26, Windows 11, Docker 29.0.1). A parancsok Git Bashben értendők. PowerShellben a `VÁLTOZÓ=érték parancs` alak helyett `$env:VÁLTOZÓ = "érték"` kell, külön sorban.
+
+## Tesztek
+
+A projekt gyökeréből. A tesztszerver memóriában tárol, a leállításával minden adata elvész. Más projektneve és portja van (55433), mint a fejlesztői adatbázisnak.
+
+```
+docker compose -f compose.test.yaml up -d --wait
+cd backend
+uv sync --locked
+uv run pytest            # Docker nélkül is fut
+uv run pytest -m db      # valódi PostgreSQL, hibázik, ha a szerver nem fut
+cd ..
+docker compose -f compose.test.yaml down
+```
+
+## Egy mérés útja
+
+Futó tesztszerver mellett, a `backend` mappából:
+
+```
+TENERIFE_MIGRATION_URL=postgresql://tenerife_owner:test-only@127.0.0.1:55433/tenerife uv run alembic upgrade head
+uv run python examples/input_to_projection.py
+```
+
+## Fejlesztői adatbázis
+
+1. Másold a `.env.example` fájlt `.env` néven, és adj meg három jelszót.
+2. `docker compose --profile core up -d --wait`. A port 127.0.0.1:55432.
+3. A `backend` mappából a migráció, a tulajdonosi jelszóval: `TENERIFE_MIGRATION_URL=postgresql://tenerife_owner:…@127.0.0.1:55432/tenerife uv run alembic upgrade head`
+
+Leállítás: `docker compose --profile core stop`. A `down -v` a gyűjtött adatot is törli.
+
+## Mentés
+
+```
+export MSYS_NO_PATHCONV=1
+mkdir -p backups
+docker compose --profile core exec -T postgres pg_dump -U postgres -Fc -f /tmp/tenerife.dump tenerife
+docker compose --profile core cp postgres:/tmp/tenerife.dump backups/tenerife.dump
+```
+
+A `backups/` nem kerül Gitbe, viszont ugyanazon a lemezen van. Lemezhiba ellen máshová is másold.
+
+## Visszaállítás külön adatbázisba
+
+A meglévő adatbázist nem írja felül. Új szerveren a szerepköröket a `infra/postgres/10-roles.sh` hozza létre az első induláskor, a mentésben nincsenek benne.
+
+```
+docker compose --profile core exec -T postgres createdb -U postgres -O tenerife_owner tenerife_restore
+docker compose --profile core cp backups/tenerife.dump postgres:/tmp/restore.dump
+docker compose --profile core exec -T postgres pg_restore -U postgres --exit-on-error -d tenerife_restore /tmp/restore.dump
+docker compose --profile core exec -T postgres psql -U postgres -c "REVOKE ALL ON DATABASE tenerife_restore FROM PUBLIC" -c "GRANT CONNECT ON DATABASE tenerife_restore TO tenerife_app"
+```
+
+Az utolsó sor kell: az adatbázisszintű jogokat a mentés nem viszi át, nélküle bármely szerepkör csatlakozhat.
+
+## Ellenőrzés: nézet újraépítése
+
+A ledgerből új sémába építi a nézetet, és összeveti az élővel. Az élő nézetet csak olvassa. Nulla eltérésnél a kilépési kód 0.
+
+```
+TENERIFE_MIGRATION_URL=… uv run python -m tenerife.storage.rebuild rebuild_20261226
+```
+
+A séma megmarad vizsgálatra. Minden futáshoz új név kell.
+
+## Migráció
+
+Visszafelé nincs automatikus út, mert a ledger törlése adatvesztés. Migráció előtt ments, hiba esetén a mentést állítsd vissza külön adatbázisba.

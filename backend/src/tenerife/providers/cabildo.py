@@ -4,39 +4,16 @@ The published OpenAPI schema does not match the real response. This follows the
 shape observed on 2026-12-25 (docs/discovery.md, section 2).
 """
 
-from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from typing import Any
 
-from tenerife.domain.model import Fact, SourceRow
+from tenerife.domain.model import Fact, MissingRow, ParsedReadings, QuarantinedRow, SourceRow
 from tenerife.domain.reading import InvalidReading, loads_exact, select_reading
 from tenerife.domain.times import InvalidTime, parse_observed_at
 
 
 class ResponseError(Exception):
     """The body as a whole is unusable, so its rows cannot be counted."""
-
-
-@dataclass(frozen=True, slots=True)
-class MissingRow:
-    event_id: str
-    observed_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class QuarantinedRow:
-    event_id: str
-    code: str
-    detail: str
-
-
-@dataclass(frozen=True, slots=True)
-class ParsedReadings:
-    """Every source row is in exactly one of the three lists."""
-
-    rows: list[SourceRow]
-    missing: list[MissingRow]
-    quarantined: list[QuarantinedRow]
 
 
 def parse_readings(

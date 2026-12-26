@@ -4,6 +4,9 @@ version = "0.1.0"
 description = "Tenerife mért időjárás, backend"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.11",
+    "sqlalchemy>=2.1.10",
     "tzdata>=2026.6",
 ]
 
@@ -24,7 +27,8 @@ packages = ["src/tenerife"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers --strict-config"
+addopts = "--strict-markers --strict-config -m 'not db'"
+markers = ["db: needs the PostgreSQL server of compose.test.yaml"]
 
 [tool.mypy]
 strict = true

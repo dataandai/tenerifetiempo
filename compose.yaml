@@ -1,0 +1,26 @@
+# Local development data. Never point tests at this project.
+name: tenerife
+
+services:
+  postgres:
+    image: postgres:17.12
+    profiles: [core]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      TENERIFE_OWNER_PASSWORD: ${TENERIFE_OWNER_PASSWORD:?set it in .env}
+      TENERIFE_APP_PASSWORD: ${TENERIFE_APP_PASSWORD:?set it in .env}
+    ports:
+      - "127.0.0.1:${TENERIFE_DB_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP on purpose: the init phase listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "tenerife"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+
+volumes:
+  postgres-data:

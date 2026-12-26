@@ -8,7 +8,9 @@ from decimal import Decimal
 from enum import StrEnum
 
 # Decimal() alone also accepts "NaN", " 5 " and "1_000".
-_DECIMAL_TOKEN = re.compile(r"-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?")
+_DECIMAL_TOKEN = re.compile(r"-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,4})?")
+# Far beyond any instrument, far inside PostgreSQL NUMERIC.
+_MAX_TOKEN_LENGTH = 100
 
 
 class FactStatus(StrEnum):
@@ -36,7 +38,7 @@ class ReportedValue:
     number: Decimal = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
-        if not _DECIMAL_TOKEN.fullmatch(self.text):
+        if len(self.text) > _MAX_TOKEN_LENGTH or not _DECIMAL_TOKEN.fullmatch(self.text):
             raise ValueError(f"not a plain decimal number: {self.text!r}")
         object.__setattr__(self, "number", Decimal(self.text))
 
@@ -67,6 +69,28 @@ class SourceRow:
 
     event_id: str
     fact: Fact
+
+
+@dataclass(frozen=True, slots=True)
+class MissingRow:
+    event_id: str
+    observed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class QuarantinedRow:
+    event_id: str
+    code: str
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedReadings:
+    """Every source row is in exactly one of the three lists."""
+
+    rows: list[SourceRow]
+    missing: list[MissingRow]
+    quarantined: list[QuarantinedRow]
 
 
 @dataclass(frozen=True, slots=True)

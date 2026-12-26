@@ -1,0 +1,22 @@
+# Throwaway test server: data lives in memory and is gone when it stops.
+# The passwords protect nothing, the port is loopback only.
+name: tenerife-test
+
+services:
+  postgres:
+    image: postgres:17.12
+    environment:
+      POSTGRES_PASSWORD: test-only
+      TENERIFE_OWNER_PASSWORD: test-only
+      TENERIFE_APP_PASSWORD: test-only
+    ports:
+      - "127.0.0.1:55433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data:size=512m
+    volumes:
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "tenerife"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
