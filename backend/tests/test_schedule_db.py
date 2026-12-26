@@ -3,6 +3,8 @@
 import asyncio
 import json
 import re
+import threading
+import time
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler
@@ -11,6 +13,7 @@ import httpx
 import pytest
 from conftest import Database
 from psycopg import Connection
+from psycopg.pq import TransactionStatus
 from simulator import Answer, Simulator, reply, simulator
 from test_cabildo import TEMP, catalogue
 from test_collect_db import FAST, GOOD, one
@@ -144,6 +147,7 @@ def test_days_offline_are_filled_with_few_requests_and_live_comes_first(db: Data
             ["2026-01-15", "2026-01-24"],
             ["2026-01-24", "2026-02-02"],
             ["2026-02-02", "2026-02-04"],
+            ["2026-01-27", "2026-02-05"],  # the daily audit, once the gap is filled
         ]
         gaps = one(
             c,
@@ -382,3 +386,54 @@ def test_stop_finishes_the_request_in_progress_and_delivers_it(
         assert len(source.requests) == 2
         assert one(c, "SELECT count(*) FROM queue.task WHERE state = 'open'") == 0
         assert one(c, "SELECT count(*) FROM queue.outbox WHERE result = 'delivered'") == 1
+
+
+def test_cancelled_during_a_request_leaves_the_task_for_the_next_worker(db: Database) -> None:
+    clock = Clock()
+    with simulator() as source, connect(db.app) as c:
+        add(c, source, "7")
+        reached = threading.Event()
+
+        def slow(request: BaseHTTPRequestHandler) -> None:
+            reached.set()
+            time.sleep(0.5)
+            archive(clock)(request)
+
+        async def go() -> None:
+            async with httpx.AsyncClient() as client:
+                await step(c, client, clock, base_url=source.url, limits=FAST)
+                clock.at += SPACING
+                work = asyncio.create_task(step(c, client, clock, base_url=source.url))
+                await asyncio.to_thread(reached.wait, 5)
+                work.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await work
+
+        source.default = slow
+        asyncio.run(go())
+        assert c.info.transaction_status is TransactionStatus.IDLE
+        assert one(c, "SELECT state, attempts FROM queue.task WHERE kind = 'live'") == ("open", 1)
+        # Exactly the catalogue answer was received in full.
+        assert one(c, "SELECT count(*) FROM ledger.receipt") == 1
+
+        source.default = archive(clock)
+        clock.at += LEASE
+        drive(c, source, clock, clock.at + timedelta(minutes=1))
+        assert one(c, "SELECT state, attempts FROM queue.task WHERE kind = 'live'") == ("done", 2)
+        assert one(c, "SELECT count(*) FROM projection.observation") > 0
+
+
+def test_a_station_with_an_unproven_clock_cannot_be_watched(
+    db: Database, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("TENERIFE_DATABASE_URL", db.app)
+    for station, code in (("999", 1), ("7", 0)):
+        monkeypatch.setattr("sys.argv", ["collector", "watch", station, "TEMP", "10"])
+        assert asyncio.run(collector.main()) == code
+    monkeypatch.setattr("sys.argv", ["collector", "watch", "7", "TEMP", "10", "2026-12-01"])
+    assert asyncio.run(collector.main()) == 0
+    assert "not proven" in capsys.readouterr().out
+    with connect(db.app) as c:
+        assert c.execute("SELECT station, collect_from::text FROM queue.watch").fetchall() == [
+            ("7", "2026-12-01")
+        ]

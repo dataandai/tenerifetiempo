@@ -35,10 +35,22 @@ uv run python examples/input_to_projection.py
 
 ```
 uv run python -m tenerife.ingestion.collector watch 7 TEMP 10   # felvétel, 10 percenként
+uv run python -m tenerife.ingestion.collector watch 7 TEMP 10 2026-12-17   # ugyanez, visszamenőleg is
 uv run python -m tenerife.ingestion.collector run               # élő kéréseket küld, Ctrl+C-ig
 ```
 
-Leállításkor a megkezdett kérést még befejezi. Kilövés után a félbemaradt feladat 2 perc múlva újra indul. Ma igazolt időalapja csak a 7, 87 és 207 állomásnak van, a többi minden sora karanténba kerülne.
+Leállításkor a megkezdett kérést még befejezi. Kilövés után a félbemaradt feladat 2 perc múlva újra indul. Csak igazolt órájú állomás vehető fel, a lista az [allomasok.md](allomasok.md)-ben van.
+
+5. Olvasás, ugyanazzal a `TENERIFE_DATABASE_URL` értékkel:
+
+```
+uv run uvicorn --factory tenerife.api:create_app --port 8010
+curl http://127.0.0.1:8010/api/v1/stations/7/latest
+uv run python -m tenerife.trace 9-20261226T124000Z   # az API observation_id mezője
+uv run python -m tenerife.storage.audit              # 1-es kilépési kód: eltérés vagy ismeretlen
+```
+
+Az egyeztetés naponta egyszer, 01:00 UTC után magától fut, ha a gyűjtő megy.
 
 Állapot (`docker compose --profile core exec postgres psql -U postgres -d tenerife`):
 

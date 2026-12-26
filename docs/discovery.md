@@ -52,7 +52,7 @@ Módszer: a RAD > 5 W/m² első és utolsó ideje a számított napkeltéhez és
 - A SOURCES.md szerint a nyári görbe önmagában csak támogató bizonyíték. Itt három független jel mutat egyfelé, és a napállás UTC-ben számolható fizikai esemény. A minősítést a reviewernek kell megerősítenie.
 - A módszer felbontása 10–20 perc. Kisebb órahibát nem zár ki. A jövőbe mutató időbélyeget az adapter külön hibaként kezeli.
 - **Nyitott (B):** a címke a 10 perces időszak elejét vagy végét jelöli-e, illetve pillanatérték vagy átlag-e a TEMP. Addig csak „mérve 12:20” írható ki, intervallum nem.
-- Szabály: `cabildo-utc-v1`, állomásonkénti engedélylistával. A többi állomás a próbájáig karanténban marad.
+- Szabály: `cabildo-utc-v1`, állomásonkénti engedélylistával. A többi állomás a próbájáig karanténban marad. *(2026-12-26: a teljes leltár eredménye az [allomasok.md](allomasok.md)-ben.)*
 
 ## 4. Sorrendi ellenpélda
 

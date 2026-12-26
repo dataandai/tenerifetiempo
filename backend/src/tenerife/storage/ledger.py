@@ -68,7 +68,7 @@ def record(connection: Connection, key: StreamKey, readings: ParsedReadings) -> 
     if connection.isolation_level is not IsolationLevel.READ_COMMITTED:
         raise ValueError("record() needs a READ COMMITTED connection, use connect()")
     with connection.transaction():
-        stream_id = _lock_stream(connection, key)
+        stream_id = lock_stream(connection, key)
         # Separate statement on purpose: a fresh snapshot, taken after the lock.
         delivered = _distinct([*readings.rows, *readings.missing, *readings.quarantined])
         stored = {
@@ -115,13 +115,17 @@ def record(connection: Connection, key: StreamKey, readings: ParsedReadings) -> 
         )
 
 
-def current(connection: Connection, stream_id: int) -> View:
-    """The projection of every known time, from one statement."""
+def current(
+    connection: Connection, stream_id: int, window: tuple[datetime, datetime] | None = None
+) -> View:
+    """The projection of every known time or of a half-open window, from one statement."""
+    start, end = window or (None, None)
     return _view(
         connection.execute(
             "SELECT observed_at, state, value_text, unit FROM projection.observation"
-            " WHERE stream_id = %s",
-            [stream_id],
+            " WHERE stream_id = %s AND observed_at >= coalesce(%s::timestamptz, '-infinity')"
+            " AND observed_at < coalesce(%s::timestamptz, 'infinity')",
+            [stream_id, start, end],
         )
     )
 
@@ -167,7 +171,8 @@ def facts_by_time(
     return dict(result)
 
 
-def _lock_stream(connection: Connection, key: StreamKey) -> int:
+def lock_stream(connection: Connection, key: StreamKey) -> int:
+    """Create the stream if needed and hold its writer lock until the transaction ends."""
     columns = [field.name for field in fields(key)]
     values = astuple(key)
     connection.execute(

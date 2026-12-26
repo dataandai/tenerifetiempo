@@ -13,6 +13,7 @@ A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációkban](../back
 | `decision_evidence` | A döntéskor ismert állítások | Csak állapotváltozáskor keletkezik. Az összes bizonyíték: `assertion` és `source_row` |
 | `anomaly` | Ismert `event_id` más tartalommal | Az első tartalom marad érvényben, a második itt látszik |
 | `receipt` | Egy HTTP-próbálkozás. Teljes válasznál státusz és törzs, különben a `failure` oka |
+| `reconciliation` | Egy lezárt ablak összevetése a forrás friss válaszával. `before`/`after`: a válasz tárolása előtti és utáni eltérések időpontjai, `equal` csak darabszám |
 | `raw_body` | Egy eredeti választörzs bájtra pontosan. Azonos törzs egyszer van meg, a `receipt` sorok külön maradnak |
 
 ## `queue`
@@ -21,7 +22,7 @@ A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációkban](../back
 |---|---|
 | `outbox` | Egy eltárolt válasz feldolgozási feladata. Üres `result`: vár. `delivered`: a sorai a ledgerben vannak. `unusable`: a teljes válasz értelmezhetetlen, az ok a `detail` mezőben |
 | `watch` | Egy gyűjtendő folyam: állomás, mérés, ütem, kezdőnap. A `sensor` és `unit` a katalógusból jön, naponta ellenőrizve |
-| `task` | Egy elvégzendő lekérés: `catalogue`, `live` vagy `backfill`. `generation`: hányadik bérlet, régi bérlő nem zárhatja le |
+| `task` | Egy elvégzendő lekérés: `catalogue`, `live`, `backfill` vagy `audit` (napi ismételt ellenőrzés). `generation`: hányadik bérlet, régi bérlő nem zárhatja le |
 | `quota` | Szolgáltatónként a következő engedélyezett kérés ideje és az esetleges szünet oka |
 
 ## `projection`: törölhető és a ledgerből újraépíthető
@@ -37,4 +38,17 @@ A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációkban](../back
 
 - „Mi érvényes most?” → `projection.observation`
 - „Mit mutattunk az N. döntés után?” → `known_at(stream, N)`, csak a `decision` táblából
-- „Melyik sorból jött a szám?” → `examples/input_to_projection.py`
+- „Melyik sorból jött a szám?” → `python -m tenerife.trace AZONOSÍTÓ`
+- „Egyezik a forrással?” → `python -m tenerife.storage.audit`
+
+## Egyeztetési kategóriák
+
+Az ablak minden időpontja pontosan egybe kerül: `equal`, `different`, `local_missing` (a forrásnál van, nálunk nincs), `local_extra` (nálunk van, a forrásnál már nincs), `source_missing` (sehol nincs), `unknown` (olvashatatlan sor miatt nem dönthető el). Meghiúsult lekérésnél nincs összevetés, a jelentés `unknown`-t ír.
+
+## API-mezők
+
+- `observation_id`: folyam és mérési idő, például `9-20261226T124000Z`. Javításkor nem változik.
+- `received_at`: mikor érkezett meg először az elfogadott állítás. Konfliktusnál üres.
+- `freshness`: `fresh` 30 percig, `older` 3 óráig, utána `expired`, jövőbeli mérésnél `time_error`. Az utolsó kettőnél nincs szám, a mérési idő megmarad.
+- `source_empty_at`: a forrásnak van későbbi sora, de érték nélkül.
+- `projection_version`: csak ugyanazon a folyamon belül hasonlítható össze.

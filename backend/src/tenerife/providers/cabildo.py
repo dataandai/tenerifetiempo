@@ -23,8 +23,13 @@ class UnknownSensor(ResponseError):
 PROVIDER = "cabildo"
 BASE_URL = "https://datos.tenerife.es/api/meteo/latest"
 TIME_RULE = "cabildo-utc-v1"
-# Stations whose timestamps are proven to be UTC (docs/discovery.md, section 3).
-PROVEN_UTC = frozenset({"7", "87", "207"})
+# Stations whose clock passed all three checks of timeproof.py on 2026-12-26
+# (docs/allomasok.md, review/ADR-002.md). Any other station is not collected.
+PROVEN_UTC = frozenset(
+    "1 2 5 7 9 10 11 12 13 54 55 56 58 61 62 63 64 65 66 67 68 69 70 71 73 74 75 76 77 78 80 81"
+    " 82 83 85 86 87 88 90 92 93 94 96 97 98 101 102 103 105 106 181 190 194 201 207 210 211 212"
+    " 213".split()
+)
 
 
 def sensors_url(base: str, station: str) -> str:

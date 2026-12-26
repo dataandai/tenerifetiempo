@@ -1,6 +1,7 @@
 """Collect the watched Cabildo streams until stopped.
 
-    python -m tenerife.ingestion.collector watch 7 TEMP 10   # every 10 minutes
+    python -m tenerife.ingestion.collector watch 7 TEMP 10              # every 10 minutes
+    python -m tenerife.ingestion.collector watch 7 TEMP 10 2026-12-01   # and the days since
     python -m tenerife.ingestion.collector run
 
 Needs the app role's URL in TENERIFE_DATABASE_URL. ``run`` sends live requests.
@@ -13,7 +14,7 @@ import random
 import signal
 import sys
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 
 import httpx
@@ -130,6 +131,9 @@ def _store(
                         "alias": task.alias,
                         "unit": task.unit,
                     }
+                    if task.kind == "audit":
+                        work["audit_from"] = f"{task.window_from}T00:00:00+00:00"
+                        work["audit_to"] = f"{task.window_to}T00:00:00+00:00"
             except cabildo.ResponseError as error:
                 unusable = f"unusable: {error}"[:500].encode("ascii", "backslashreplace").decode()
         save(connection, cabildo.PROVIDER, attempt, work)
@@ -177,10 +181,14 @@ async def main() -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     with connect(os.environ["TENERIFE_DATABASE_URL"]) as connection:
         match sys.argv[1:]:
-            case ["watch", station, alias, minutes]:
+            case ["watch", station, alias, minutes, *since] if len(since) < 2:
+                if station not in cabildo.PROVEN_UTC:
+                    print(f"station {station}: its clock is not proven, see docs/allomasok.md")
+                    return 1
                 today = tasks.clock(connection).date()
+                first = date.fromisoformat(since[0]) if since else today
                 every = timedelta(minutes=int(minutes))
-                tasks.watch(connection, cabildo.PROVIDER, station, alias, every, today)
+                tasks.watch(connection, cabildo.PROVIDER, station, alias, every, first)
             case ["run"]:
                 stop = asyncio.Event()
                 loop = asyncio.get_running_loop()

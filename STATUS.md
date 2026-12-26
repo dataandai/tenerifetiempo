@@ -2,14 +2,14 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0, M1, M2a, M2b kész · M2c következik |
-| Következő ellenőrzés | [R1](review/R1.md) átadható. Külső review még nincs, az R0-é sem |
+| Mérföldkő | M0, M1, M2 kész · M3 következik |
+| Következő ellenőrzés | [R1](review/R1.md) és [R2](review/R2.md) átadható. Külső review még nincs, az R0-é sem |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
-| Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, `backend/`. Nincs API |
-| Ellenőrzött kódverzió | Az M2b commit, lásd `git log` |
-| Utolsó futás | 2026-12-26: 143 alap- és 93 adatbázisteszt PASS, ruff és mypy hibátlan |
-| Legnagyobb nyitott kérdés | A többi állomás időalapja (64 nincs igazolva) |
-| Következő művelet | M2c: egyeztetés, olvasó API, egy mérés útjának lekérdezése, állomásleltár és időpróbák, majd R2 |
+| Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka, Flink és felület még nincs |
+| Ellenőrzött kódverzió | Az M2c commit, lásd `git log` |
+| Utolsó futás | 2026-12-26: 158 alap- és 119 adatbázisteszt PASS, ruff és mypy hibátlan |
+| Legnagyobb nyitott kérdés | Belefér-e a Kafka és a Flink a gép memóriájába (M3 eleje) |
+| Következő művelet | M3: memóriamérés, majd egy esemény valódi Kafka → Flink → Kafka körben |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -21,9 +21,11 @@
 
 **M2b:** folyamatos gyűjtő. Tartós feladatok, 2 perces bérlet generációval, szolgáltatónként közös keret (8 kérés/perc, 429 mindenkit lassít), legfeljebb 5 próbálkozás, kimaradt napok pótlása összevont ablakokkal. T06, T08 és T14 (helyi szimulátorral, léptetett órával) PASS, T07 és T09 részben, T10 M2c. Élő próba 2026-12-26 10:19–10:29 UTC, csak 7/TEMP: egy valódi időtúllépés és egy kilőtt folyamat után magától folytatta, 10:20 = `20.3 ºC`.
 
-**M2c-ben eldöntendő:** karanténba tett sor új időszabállyal újraértelmezve azonos `event_id`-t és más tartalmat adna, vagyis anomáliát. Addig nem igazolt állomást nem gyűjtünk.
+**M2c:** napi kétirányú egyeztetés, olvasó API (`latest`, `observations/{id}`), `trace` parancs, [állomásleltár](docs/allomasok.md). T06–T10 és T14 első futása kész, a határok az [R2](review/R2.md)-ben. Élő próba 12:33–12:43 UTC a völgy 8 hőmérőjével: mind friss, a 7/TEMP kilenc napjából 1296 mérés egyezik a forrással, 0 eltérés.
 
-**Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden lekérés bizonyítékként tárolja a nap összes sorát, 367 bájt/sor, a tervezett ütemmel kb. 270 MB/nap. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
+**Időalap:** 59 állomás órája igazoltan UTC, 9 nyitott, ezeket nem gyűjtjük ([ADR-002](review/ADR-002.md)). Nyers válaszok újraértelmezése csak külön, üres adatbázisba.
+
+**Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden lekérés bizonyítékként tárolja a nap összes sorát, 367 bájt/sor, a tervezett ütemmel kb. 270 MB/nap, a napi egyeztetéssel további kb. 50 MB (számított). Az API-nak külön olvasó adatbázis-szerep kell. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
 **Döntések, amelyeket a DATA.md nem írt elő pontosan:**
 
@@ -32,7 +34,7 @@
 - A forrásidő legfeljebb 5 perccel lehet későbbi a fogadás idejénél, azon túl `time_in_future`.
 - Validált érték nyers nélkül: karantén, rejtve marad. Ádám 2026-12-26-án megerősítette, ADR-001.
 
-**Függő:** időszak eleje vagy vége a címkében, 64 állomás időpróbája, valós 429, Portus-feltételek, IOC-értékek kiírása (M5).
+**Függő:** időszak eleje vagy vége a címkében, 9 állomás időpróbája, valós 429, Portus-feltételek, IOC-értékek kiírása (M5).
 
 **Eltérés a brieftől:** a dokumentált 10 kérés/perc miatt lépcsőzetes gyűjtés: völgy minden szenzora 10, többi állomás TEMP 30 percenként, a többi szenzor megnyitáskor. Ádám elfogadta.
 

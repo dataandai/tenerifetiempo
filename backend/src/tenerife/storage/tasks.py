@@ -6,7 +6,7 @@ agree about leases. Tests pass their own times.
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from psycopg import Connection
 
@@ -20,7 +20,7 @@ RETRY_FAILED_AFTER = timedelta(hours=6)
 SOURCE_DELAY = timedelta(minutes=2)
 # Rows of the last minutes of a day may arrive after midnight.
 DAY_SETTLED_AFTER = timedelta(hours=1)
-BACKGROUND_SHARE = 5  # every fifth request prefers backfill
+BACKGROUND_SHARE = 5  # every fifth request prefers backfill and audit
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +109,7 @@ def plan(connection: Connection, provider: str, now: datetime) -> None:
         )
         _plan_live(connection, provider, now, today)
         _plan_backfill(connection, provider, now, today)
+        _plan_audit(connection, provider, now, today)
 
 
 def _plan_live(connection: Connection, provider: str, now: datetime, today: date) -> None:
@@ -178,6 +179,28 @@ def _plan_backfill(connection: Connection, provider: str, now: datetime, today: 
         )
 
 
+def _plan_audit(connection: Connection, provider: str, now: datetime, today: date) -> None:
+    """Once a day ask the last finished days again: validations and corrections come late."""
+    if now < datetime.combine(today, time(), UTC) + DAY_SETTLED_AFTER:
+        return
+    connection.execute(
+        "INSERT INTO queue.task (provider, station, kind, watch_id, window_from, window_to,"
+        " round_at, not_before) SELECT provider, station, 'audit', watch_id,"
+        " greatest(collect_from, %(first)s), %(today)s, %(round)s, %(now)s FROM queue.watch w"
+        " WHERE provider = %(provider)s AND enabled AND sensor IS NOT NULL"
+        " AND collect_from < %(today)s"
+        " AND NOT EXISTS (SELECT 1 FROM queue.task t WHERE t.watch_id = w.watch_id"
+        "  AND t.kind = 'audit' AND (t.state = 'open' OR t.round_at >= %(round)s))",
+        {
+            "first": today - MAX_WINDOW_DAYS * DAY,
+            "today": today,
+            "round": datetime.combine(today, time(), UTC),
+            "now": now,
+            "provider": provider,
+        },
+    )
+
+
 def claim(connection: Connection, provider: str, now: datetime, spacing: timedelta) -> Task | None:
     """Lease the next task and reserve its request slot, or None if nothing may run."""
     with connection.transaction():
@@ -193,7 +216,7 @@ def claim(connection: Connection, provider: str, now: datetime, spacing: timedel
             " attempts = attempts + 1 WHERE task_id = (SELECT task_id FROM queue.task"
             "  WHERE provider = %(provider)s AND state = 'open' AND not_before <= %(now)s"
             "  AND (lease_until IS NULL OR lease_until <= %(now)s)"
-            "  ORDER BY (kind = 'backfill') = %(background)s DESC,"
+            "  ORDER BY (kind IN ('backfill', 'audit')) = %(background)s DESC,"
             "   kind = 'catalogue' DESC, not_before, task_id"
             "  LIMIT 1 FOR UPDATE SKIP LOCKED)"
             " RETURNING task_id, generation, attempts, kind, station, watch_id,"

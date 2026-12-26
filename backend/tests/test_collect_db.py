@@ -175,10 +175,10 @@ def test_an_unusable_stored_body_does_not_block_the_next(db: Database) -> None:
 
 def test_a_station_without_proven_time_shows_no_number(db: Database) -> None:
     with simulator() as source, connect(db.app) as c:
-        source.answers[path("64")] = reply(
-            200, readings(("2026-01-15T12:20:00", "22.80"), station="64")
+        source.answers[path("999")] = reply(
+            200, readings(("2026-01-15T12:20:00", "22.80"), station="999")
         )
-        run(c, source, "64")
+        run(c, source, "999")
         result = deliver.deliver_next(c)
         assert isinstance(result, Recorded)
         assert (result.new_rows, result.decisions, latest(c, result.stream_id)) == (1, 0, None)
