@@ -34,3 +34,7 @@ A hozzáférés, a díjmentesség, a gépi lekérdezhetőség, az archiválás �
 | [Meteoclimatic](https://www.meteoclimatic.net/index/wp/cc_es.html) | Későbbi opcionális réteg | Újraközlés, módosítás és jogosultság tisztázása előtt ne aktiváld. |
 
 A forrásválasztól a tesztfixture-ig vezess visszakereshető utat. Csak megengedett, minimális és titokmentes mintát commitolj. A nagy nyers válaszok a helyi adattárolóban maradjanak. Bármilyen titkot tartalmazó query stringet vagy fejlécet szűrj ki már logolás előtt.
+
+## Partvonal
+
+OpenStreetMap, egyszer letöltve 2026-12-26-án az Overpass API-ról, 15 m-es pontosságra egyszerűsítve: `frontend/src/coast.json`. Licenc: ODbL 1.0, a fájl a származtatott adatbázis, a forrás a térkép alatt látszik. Az app nem küld kérést az OpenStreetMapnek.

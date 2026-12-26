@@ -12,7 +12,7 @@
 body, h1, h2, p, ol, dl, dd { margin: 0; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--measured); outline-offset: 2px; }
-.page { max-width: 480px; margin: 0 auto; padding-bottom: 24px; }
+.page { max-width: 480px; margin: 0 auto; padding-bottom: 100px; }
 h1 { font: 600 34px/1.05 var(--narrow); }
 h2 { font-size: 16px; font-weight: 600; }
 .small, .source { font-size: 14px; line-height: 1.35; color: var(--soft); }
@@ -68,3 +68,47 @@ dt { font-size: 14px; color: var(--soft); }
 .sensors > div { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .sensors dd { display: flex; align-items: center; gap: 10px; min-height: 34px; }
 .sensors .value { font-size: 28px; line-height: 1.15; }
+
+nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #fff; border-top: 1.5px solid var(--ink); }
+nav a { min-height: 60px; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 14px; font-weight: 600; text-decoration: none; }
+nav a[aria-current] { background: var(--ink); color: #fff; }
+nav a:focus-visible { outline-offset: -5px; }
+nav svg { fill: none; stroke: currentColor; stroke-width: 2; }
+
+.map { position: relative; overflow: hidden; background: #eef0f1; border-block: 1.5px solid var(--ink); touch-action: none; user-select: none; cursor: crosshair; }
+.map:focus-visible { outline-offset: -4px; }
+.map svg { position: absolute; inset: 0; pointer-events: none; }
+.land { fill: #fff; stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.toward { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.tapped { fill: none; stroke: var(--ink); stroke-width: 2; }
+.marker { position: absolute; padding: 4px 0 0; border: 0; background: none; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; font: 500 12px/1 Barlow, sans-serif; cursor: pointer; }
+.marker b, .marker small { text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.marker b { font: 600 18px/19px var(--narrow); font-variant-numeric: tabular-nums; }
+.marker small { font-size: 12px; line-height: 13px; color: var(--soft); }
+.map i, .legend i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--measured); }
+.map .full, .legend .full { background: var(--measured); }
+.map .aged, .legend .aged { background: #fff; }
+.map .empty, .legend .empty { background: #fff; border-color: #6d757b; border-width: 1.5px; width: 9px; height: 9px; }
+.marker.chosen i { outline: 2px solid var(--ink); outline-offset: 2px; }
+.marker.group { justify-content: center; padding: 0; }
+.marker.group b, .legend .many { display: grid; place-items: center; min-width: 32px; height: 32px; border: 1.5px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); }
+.legend .many { min-width: 18px; width: 18px; height: 18px; font: 600 12px/1 var(--narrow); }
+.zoom { position: absolute; right: 8px; bottom: 8px; display: flex; border: 1.5px solid var(--ink); background: #fff; cursor: default; }
+.zoom button { width: 44px; height: 44px; border: 0; background: #fff; color: var(--ink); font: 600 22px/1 Barlow, sans-serif; cursor: pointer; }
+.zoom button + button { border-left: 1px solid var(--line); }
+.zoom button:focus-visible { outline-offset: -4px; }
+.card { margin: 14px 20px 0; min-height: 76px; }
+.card > strong { display: block; font-size: 19px; line-height: 1.2; }
+.card ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.card li { border-top: 1px solid var(--line); }
+.card a { min-height: 56px; padding: 4px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-decoration: none; }
+.card .value { font-size: 32px; }
+.card .unit { font-size: 17px; font-weight: 500; }
+.card .name { overflow-wrap: anywhere; }
+.card .absent { max-width: 120px; text-align: right; }
+.legend { margin: 10px 20px 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--soft); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.locate { margin: 12px 20px 0; display: flex; align-items: center; gap: 12px; }
+.locate button { flex: none; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--ink); background: #fff; color: var(--ink); font: 600 16px Barlow, sans-serif; cursor: pointer; }
+.inline { display: inline-block; padding: 13px 0; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

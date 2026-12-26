@@ -66,12 +66,33 @@ class Valley:
 
 
 @dataclass(frozen=True, slots=True)
+class MapStation:
+    station: Station
+    latest: read.Latest | None
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    as_of: datetime
+    measurement: str
+    stations: list[MapStation]
+
+
+@dataclass(frozen=True, slots=True)
 class StationLatest:
     """Every sensor has its own measurement time. Do not merge them into one."""
 
     station: Station
     as_of: datetime
     measurements: list[read.Latest]
+
+
+def _temperatures(
+    connection: Connection, as_of: datetime, stations: list[Station]
+) -> dict[str, read.Latest]:
+    ids = [station.station for station in stations]
+    found = read.latest(connection, cabildo.PROVIDER, as_of, ids, "TEMP")
+    return {station: latest for station, (latest,) in found.items()}
 
 
 def create_app(url: str | None = None, now: Callable[[Connection], datetime] = clock) -> FastAPI:
@@ -126,9 +147,9 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         rows = []
         with pool.connection() as connection, connection.transaction():
             as_of = now(connection)
+            found = _temperatures(connection, as_of, OROTAVA)
             for station in OROTAVA:
-                found = read.station_latest(connection, cabildo.PROVIDER, station.station, as_of)
-                latest = next((m for m in found if m.measurement == "TEMP"), None)
+                latest = found.get(station.station)
                 rows.append(
                     ValleyStation(
                         station,
@@ -137,6 +158,17 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
                     )
                 )
         return Valley(as_of, "TEMP", rows)
+
+    @app.get("/api/v1/map/snapshot")
+    def snapshot(response: Response) -> Snapshot:
+        """Every station of the catalogue, also those without a temperature."""
+        response.headers["Cache-Control"] = "no-store"
+        stations = list(STATIONS.values())
+        with pool.connection() as connection, connection.transaction():
+            as_of = now(connection)
+            found = _temperatures(connection, as_of, stations)
+        rows = [MapStation(station, found.get(station.station)) for station in stations]
+        return Snapshot(as_of, "TEMP", rows)
 
     @app.get("/api/v1/stations/{station}/history")
     def history(

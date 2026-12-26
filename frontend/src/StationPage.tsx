@@ -16,7 +16,12 @@ const SENSORS: [string, string][] = [
   ["RAD", "Napsugárzás"],
 ];
 
-export function StationPage({ id }: { id: string }) {
+interface Link {
+  href: string;
+  label: string;
+}
+
+export function StationPage({ id, back }: { id: string; back: Link }) {
   const live = useLive<StationLatest>(stationUrl(id));
   const { data, now } = live;
   const temperature = data?.measurements.find((m) => m.measurement === "TEMP");
@@ -25,7 +30,7 @@ export function StationPage({ id }: { id: string }) {
     return (
       <main className="page">
         <header className="station">
-          <Back />
+          <Back {...back} />
           <h1>Nincs ilyen állomás</h1>
         </header>
       </main>
@@ -34,7 +39,7 @@ export function StationPage({ id }: { id: string }) {
   return (
     <main className="page">
       <header className="station">
-        <Back />
+        <Back {...back} />
         <h1>{station?.name ?? "Állomás"}</h1>
         {station && (
           <p>
@@ -73,13 +78,13 @@ export function StationPage({ id }: { id: string }) {
   );
 }
 
-function Back() {
+function Back({ href, label }: Link) {
   return (
-    <a className="back" href="#/">
+    <a className="back" href={href}>
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
         <path d="M11 3L5 9l6 6" />
       </svg>
-      Orotava-völgy
+      {label}
     </a>
   );
 }

@@ -78,6 +78,10 @@ npm test                   # böngésző nélkül
 npm run e2e                # a telepített Edge-dzsel, 360 és 390 px, axe-ellenőrzéssel. Képek: test-results/
 ```
 
+A telepíthető, hálózat nélkül is induló változat: `npx vite build && npx vite preview`, http://127.0.0.1:5181. A `npm run dev` alatt nincs service worker. Windowson a tesztek nagybetűs meghajtóval (`C:`) indított mappából futnak, kis `c:` alatt a vitest hibát jelez.
+
+A partvonal és az ikon újraépítése a `scripts/` két fájljával megy, a letöltés parancsa a `coast.mjs` elején van.
+
 A böngészős tesztek szintetikus adatból dolgoznak, élő API nem kell hozzájuk.
 
 Az állomásjegyzék (`providers/stations.json`) frissítése új leltárból: `uv run python -m tenerife.ingestion.inventory stations ../raw-data/UJ-MAPPA > src/tenerife/providers/stations.json`

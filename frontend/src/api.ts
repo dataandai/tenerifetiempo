@@ -25,6 +25,8 @@ export interface Station {
   source_name: string;
   municipality: string;
   altitude_m: string;
+  latitude: string;
+  longitude: string;
   installed_on: string;
   sensors: string[];
   clock_proven: boolean;
@@ -43,6 +45,11 @@ export interface Valley {
   stations: { station: Station; latest: Latest | null; today: Today | null }[];
 }
 
+export interface Snapshot {
+  as_of: string;
+  stations: { station: Station; latest: Latest | null }[];
+}
+
 export interface StationLatest {
   as_of: string;
   station: Station;
@@ -58,6 +65,7 @@ export interface History extends Today {
 }
 
 export const valleyUrl = "/api/v1/valleys/orotava";
+export const snapshotUrl = "/api/v1/map/snapshot";
 export const stationUrl = (station: string) => `/api/v1/stations/${station}/latest`;
 export const historyUrl = (station: string, stream: number) =>
   `/api/v1/stations/${station}/history?stream=${stream}`;

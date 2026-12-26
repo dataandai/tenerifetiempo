@@ -10,6 +10,7 @@ export default defineConfig({
     locale: "hu-HU",
     timezoneId: "Europe/Budapest", // on purpose not the Canaries
     hasTouch: true,
+    serviceWorkers: "block", // except in pwa.spec.ts
   },
   projects: [360, 390].map((width) => ({
     name: String(width),

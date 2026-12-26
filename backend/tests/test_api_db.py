@@ -368,3 +368,26 @@ def test_catalogue_lists_every_station_with_its_clock(client: TestClient) -> Non
     assert [s["station"] for s in found["stations"] if not s["clock_proven"]] == (
         "57 60 89 91 95 198 199 204 215".split()
     )
+
+
+def test_the_map_has_every_station_and_only_measured_numbers(
+    db: Database, client: TestClient
+) -> None:
+    receive(db, rows((20, "15.66", '""')))
+    with psycopg.connect(db.owner, autocommit=True) as owner:  # another measurement is no answer
+        owner.execute(
+            "INSERT INTO ledger.stream (provider, station, sensor, installation, measurement,"
+            " statistic, time_rule) SELECT provider, '9', '1', installation, 'HUM',"
+            " statistic, time_rule FROM ledger.stream;"
+            "INSERT INTO projection.stream_head VALUES (2, 1, '2026-01-15T12:20Z');"
+            "INSERT INTO ledger.decision SELECT 2, 1, '2026-01-15T12:20Z', state, '55', '%',"
+            " rule_version FROM ledger.decision;"
+            "INSERT INTO projection.observation VALUES"
+            " (2, '2026-01-15T12:20Z', 1, 'raw', '55', 55, '%')"
+        )
+    answer = client.get("/api/v1/map/snapshot")
+    assert answer.headers["cache-control"] == "no-store"
+    found = {row["station"]["station"]: row["latest"] for row in answer.json()["stations"]}
+    assert len(found) == 68
+    assert found.pop("7")["value_text"] == "15.66"
+    assert set(found.values()) == {None}

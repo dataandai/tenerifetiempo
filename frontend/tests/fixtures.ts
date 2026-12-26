@@ -1,5 +1,6 @@
 /** Synthetic answers for tests only. Not measurements. */
-import type { History, Latest, Measured, Station, StationLatest, Valley } from "../src/api";
+import catalogue from "../../backend/src/tenerife/providers/stations.json" with { type: "json" };
+import type { History, Latest, Measured, Snapshot, Station, StationLatest, Valley } from "../src/api";
 
 export const AS_OF = "2026-01-15T12:25:00Z";
 
@@ -31,6 +32,8 @@ const place = (id: string, name: string, altitude: string): Station => ({
   source_name: `TESZT_${id}`,
   municipality: "La Orotava",
   altitude_m: altitude,
+  latitude: "28.4",
+  longitude: "-16.5",
   installed_on: "1996-08-16",
   sensors: ["HUM", "RAD", "RAIN", "TEMP", "WDR", "WSP"],
   clock_proven: true,
@@ -120,5 +123,35 @@ export function history(): History {
     complete: false,
     lowest: measured[0]!,
     highest: measured.find((p) => p.value_text === "16.9") ?? null,
+  };
+}
+
+/** The real places, with invented numbers. 57 has no proven clock, 60 no thermometer. */
+export function snapshot(): Snapshot {
+  const unproven = "57 60 89 91 95 198 199 204 215".split(" ");
+  const invented: Record<string, Partial<Latest>> = {
+    "7": { value_text: "15.66" },
+    "12": { observed_at: "2026-01-15T11:10:00Z" },
+    "13": { value_text: null, unit: null, state: "conflict" },
+  };
+  return {
+    as_of: AS_OF,
+    stations: catalogue.stations.map((row, n) => ({
+      station: {
+        station: row.station,
+        name: PLACES.find((p) => p.station === row.station)?.name ?? row.name,
+        source_name: row.name,
+        municipality: row.municipality,
+        altitude_m: row.altitude,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        installed_on: row.installed_on,
+        sensors: row.sensors,
+        clock_proven: !unproven.includes(row.station),
+      },
+      latest: unproven.includes(row.station)
+        ? null
+        : latest({ stream_id: n + 1, value_text: `${10 + (n % 15)}.${n % 10}`, ...invented[row.station] }),
+    })),
   };
 }

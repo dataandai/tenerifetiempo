@@ -61,37 +61,53 @@ class Latest:
 def station_latest(
     connection: Connection, provider: str, station: str, as_of: datetime
 ) -> list[Latest]:
-    """The newest decision of every measurement, from one statement.
+    return latest(connection, provider, as_of, [station]).get(station, [])
+
+
+def latest(
+    connection: Connection,
+    provider: str,
+    as_of: datetime,
+    stations: list[str],
+    measurement: str | None = None,
+) -> dict[str, list[Latest]]:
+    """station -> the newest decision of every measurement, or of one, from one statement.
 
     A replaced sensor starts a new stream. Only the one measured last is current.
     """
     rows = connection.execute(
         "SELECT s.stream_id, s.sensor, s.measurement, o.value_text, o.unit, o.observed_at,"
-        f" o.state, h.seq, {_RECEIVED},"
+        f" o.state, s.seq, s.station, {_RECEIVED},"
         " (SELECT max((m.content::jsonb->>1)::timestamptz) FROM ledger.source_row m"
         "  WHERE m.stream_id = s.stream_id AND m.outcome = 'missing'"
         "  AND m.recorded_at > %(as_of)s - interval '1 day')"
-        " FROM (SELECT DISTINCT ON (measurement) * FROM ledger.stream"
+        " FROM (SELECT DISTINCT ON (station, measurement) * FROM ledger.stream"
         "  JOIN projection.stream_head USING (stream_id)"
-        "  WHERE (provider, station) = (%(provider)s, %(station)s)"
+        "  WHERE provider = %(provider)s AND station = ANY(%(stations)s)"
+        "  AND measurement = coalesce(%(measurement)s, measurement)"
         "  AND latest_observed_at IS NOT NULL"
-        "  ORDER BY measurement, latest_observed_at DESC, stream_id DESC) s"
-        " JOIN projection.stream_head h USING (stream_id)"
+        "  ORDER BY station, measurement, latest_observed_at DESC, stream_id DESC) s"
         " JOIN projection.observation o"
-        "  ON (o.stream_id, o.observed_at) = (h.stream_id, h.latest_observed_at)"
+        "  ON (o.stream_id, o.observed_at) = (s.stream_id, s.latest_observed_at)"
         " ORDER BY s.measurement",
-        {"provider": provider, "station": station, "as_of": as_of},
+        {
+            "provider": provider,
+            "stations": stations,
+            "measurement": measurement,
+            "as_of": as_of,
+        },
     ).fetchall()
-    result = []
-    for stream_id, sensor, measurement, text, unit, at, state, seq, received_at, empty in rows:
+    result: dict[str, list[Latest]] = {}
+    for row in rows:
+        stream_id, sensor, measured, text, unit, at, state, seq, station, received_at, empty = row
         age = freshness(at, as_of)
         shown = age in (Freshness.FRESH, Freshness.OLDER)
-        result.append(
+        result.setdefault(station, []).append(
             Latest(
                 stream_id=stream_id,
                 observation_id=observation_id(stream_id, at),
                 sensor=sensor,
-                measurement=measurement,
+                measurement=measured,
                 value_text=text if shown else None,
                 unit=unit if shown else None,
                 observed_at=at,
