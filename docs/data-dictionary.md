@@ -20,6 +20,9 @@ A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációkban](../back
 | Tábla | Egy sor jelentése |
 |---|---|
 | `outbox` | Egy eltárolt válasz feldolgozási feladata. Üres `result`: vár. `delivered`: a sorai a ledgerben vannak. `unusable`: a teljes válasz értelmezhetetlen, az ok a `detail` mezőben |
+| `watch` | Egy gyűjtendő folyam: állomás, mérés, ütem, kezdőnap. A `sensor` és `unit` a katalógusból jön, naponta ellenőrizve |
+| `task` | Egy elvégzendő lekérés: `catalogue`, `live` vagy `backfill`. `generation`: hányadik bérlet, régi bérlő nem zárhatja le |
+| `quota` | Szolgáltatónként a következő engedélyezett kérés ideje és az esetleges szünet oka |
 
 ## `projection`: törölhető és a ledgerből újraépíthető
 

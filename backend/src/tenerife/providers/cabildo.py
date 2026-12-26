@@ -11,15 +11,20 @@ from tenerife.domain.model import Fact, MissingRow, ParsedReadings, QuarantinedR
 from tenerife.domain.reading import InvalidReading, loads_exact, select_reading
 from tenerife.domain.times import InvalidTime, parse_observed_at
 
+
+class ResponseError(Exception):
+    """The body as a whole is unusable, so its rows cannot be counted."""
+
+
+class UnknownSensor(ResponseError):
+    """A readable catalogue that does not list exactly one such sensor."""
+
+
 PROVIDER = "cabildo"
 BASE_URL = "https://datos.tenerife.es/api/meteo/latest"
 TIME_RULE = "cabildo-utc-v1"
 # Stations whose timestamps are proven to be UTC (docs/discovery.md, section 3).
 PROVEN_UTC = frozenset({"7", "87", "207"})
-
-
-class ResponseError(Exception):
-    """The body as a whole is unusable, so its rows cannot be counted."""
 
 
 def sensors_url(base: str, station: str) -> str:
@@ -39,13 +44,21 @@ def find_sensor(body: bytes, station_id: str, alias: str) -> tuple[str, str]:
         (station,) = loads_exact(body)["stations"]
         if station["id_weatherstation"] != station_id:
             raise ResponseError(f"asked for station {station_id}")
-        (sensor,) = [s for s in station["sensors"] if s["sensor_alias"] == alias]
+        matches = [s for s in station["sensors"] if s["sensor_alias"] == alias]
+        if len(matches) != 1:
+            raise UnknownSensor(f"{len(matches)} sensors named {alias!r}")
+        (sensor,) = matches
         found = (sensor["id_weatherstationsensor"], sensor["unit"])
     except (ValueError, KeyError, TypeError) as error:
         raise ResponseError(f"unexpected catalogue: {error!r}") from error
     if not all(isinstance(part, str) and part for part in found):
         raise ResponseError(f"unexpected sensor: {found}")
     return str(found[0]), str(found[1])
+
+
+def check_readings(body: bytes, station_id: str, sensor_id: str) -> None:
+    """Raise ResponseError unless this is an answer to the question asked."""
+    _values(body, station_id, sensor_id)
 
 
 def parse_readings(

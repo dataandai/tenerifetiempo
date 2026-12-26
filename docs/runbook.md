@@ -31,7 +31,21 @@ uv run python examples/input_to_projection.py
 2. `docker compose --profile core up -d --wait`. A port 127.0.0.1:55432.
 3. A `backend` mappából a migráció, a tulajdonosi jelszóval: `TENERIFE_MIGRATION_URL=postgresql://tenerife_owner:…@127.0.0.1:55432/tenerife uv run alembic upgrade head`
 
-4. Egy folyam egyszeri lekérése. Két élő kérést küld a Cabildónak, percenként legfeljebb négyszer futtasd. A `backend` mappából: `TENERIFE_DATABASE_URL=postgresql://tenerife_app:…@127.0.0.1:55432/tenerife uv run python -m tenerife.ingestion.collect 7 TEMP`
+4. Gyűjtő, a `backend` mappából, beállított `TENERIFE_DATABASE_URL` mellett (`postgresql://tenerife_app:…@127.0.0.1:55432/tenerife`):
+
+```
+uv run python -m tenerife.ingestion.collector watch 7 TEMP 10   # felvétel, 10 percenként
+uv run python -m tenerife.ingestion.collector run               # élő kéréseket küld, Ctrl+C-ig
+```
+
+Leállításkor a megkezdett kérést még befejezi. Kilövés után a félbemaradt feladat 2 perc múlva újra indul. Ma igazolt időalapja csak a 7, 87 és 207 állomásnak van, a többi minden sora karanténba kerülne.
+
+Állapot (`docker compose --profile core exec postgres psql -U postgres -d tenerife`):
+
+```
+SELECT kind, state, last_error, count(*) FROM queue.task GROUP BY 1, 2, 3;
+SELECT * FROM queue.quota;   -- pause_reason: miért áll a szolgáltató
+```
 
 **Jelszócsere:** a `.env` átírása egy már létező adatbázisban önmagában nem változtat jelszót. Előbb az adatbázisban cseréld, utána írd át a `.env`-ben is. Ezt az interaktív lépést még nem futtattuk, csak az `ALTER ROLE … PASSWORD` megfelelőjét:
 

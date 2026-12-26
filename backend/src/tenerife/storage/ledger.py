@@ -54,7 +54,10 @@ class Recorded:
 
 
 def connect(url: str) -> Connection:
-    connection = psycopg.connect(url, options="-c timezone=UTC -c lock_timeout=10s")
+    """Autocommit: a lone SELECT never leaves a transaction open behind it."""
+    connection = psycopg.connect(
+        url, autocommit=True, options="-c timezone=UTC -c lock_timeout=10s"
+    )
     # record() must see, after the lock, what the previous writer committed.
     connection.isolation_level = IsolationLevel.READ_COMMITTED
     return connection

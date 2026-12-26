@@ -9,12 +9,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 type Answer = Callable[[BaseHTTPRequestHandler], None]
 
 
-def reply(status: int, body: bytes, *, declared: int | None = None) -> Answer:
+def reply(
+    status: int,
+    body: bytes,
+    *,
+    declared: int | None = None,
+    headers: dict[str, str] | None = None,
+) -> Answer:
     """``declared`` larger than the body imitates a connection cut in the middle."""
 
     def answer(request: BaseHTTPRequestHandler) -> None:
         request.send_response(status)
         request.send_header("Content-Length", str(declared or len(body)))
+        for name, value in (headers or {}).items():
+            request.send_header(name, value)
         request.end_headers()
         request.wfile.write(body)
 
@@ -38,6 +46,7 @@ def drip(body: bytes, pause: float) -> Answer:
 class Simulator:
     def __init__(self) -> None:
         self.answers: dict[str, Answer] = {}
+        self.default: Answer = reply(404, b'{"error":[]}')
         self.requests: list[str] = []
         self.url = ""
 
@@ -50,7 +59,7 @@ def simulator() -> Iterator[Simulator]:
         def do_GET(self) -> None:
             state.requests.append(self.path)
             try:
-                state.answers.get(self.path, reply(404, b'{"error":[]}'))(self)
+                state.answers.get(self.path, state.default)(self)
             except ConnectionError:
                 pass  # the client gave up, as intended
 

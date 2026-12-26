@@ -25,6 +25,7 @@ class Attempt:
     status: int | None = None
     body: bytes | None = None
     failure: str | None = None
+    retry_after: str | None = None
     receipt_id: UUID = field(default_factory=uuid4)
 
 
@@ -40,7 +41,12 @@ async def fetch(client: httpx.AsyncClient, url: str, limits: Limits | None = Non
                     if len(body) > limits.max_bytes:
                         return _failed(url, started_at, "too_large")
                 return Attempt(
-                    url, started_at, datetime.now(UTC), response.status_code, bytes(body)
+                    url,
+                    started_at,
+                    datetime.now(UTC),
+                    response.status_code,
+                    bytes(body),
+                    retry_after=response.headers.get("Retry-After"),
                 )
     except TimeoutError:
         return _failed(url, started_at, "deadline")
