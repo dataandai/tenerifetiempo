@@ -8,18 +8,19 @@ stream's last audit left a difference or could not be made.
 
 import os
 import sys
-from collections.abc import Mapping
+from collections import defaultdict
 from dataclasses import fields
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from tenerife.domain.model import Decision, ParsedReadings
+from tenerife.domain.decide import decide
+from tenerife.domain.model import Decision, Fact, FactStatus, ParsedReadings, ReportedValue
 from tenerife.domain.reconcile import Comparison, compare
 
-from .ledger import connect
+from .ledger import connect, current
 
 RULE_VERSION = "reconcile-v1"
 CATEGORIES = [field.name for field in fields(Comparison)]
@@ -31,9 +32,10 @@ def save(
     stream_id: int,
     window: tuple[datetime, datetime],
     source: ParsedReadings,
-    before: Mapping[datetime, Decision],
-    after: Mapping[datetime, Decision],
 ) -> None:
+    """Compare the response with what is stored, without and with its own rows."""
+    before = _without(connection, receipt_id, stream_id, window)
+    after = current(connection, stream_id, window)
     connection.execute(
         "INSERT INTO ledger.reconciliation (receipt_id, stream_id, window_from, window_to,"
         " rule_version, before, after) VALUES (%s, %s, %s, %s, %s, %s, %s)",
@@ -46,6 +48,23 @@ def save(
             _json(compare(source, after, *window)),
         ],
     )
+
+
+def _without(
+    connection: Connection, receipt_id: UUID, stream_id: int, window: tuple[datetime, datetime]
+) -> dict[datetime, Decision]:
+    """What the other responses alone would show."""
+    facts: defaultdict[datetime, set[Fact]] = defaultdict(set)
+    for at, status, text, unit, revision in connection.execute(
+        "SELECT observed_at, status, value_text, unit, revision FROM ledger.assertion a"
+        " WHERE stream_id = %s AND observed_at >= %s AND observed_at < %s"
+        " AND EXISTS (SELECT 1 FROM ledger.source_row e WHERE e.assertion_id = a.assertion_id"
+        "  AND split_part(e.event_id, '/', 1) <> %s)",
+        [stream_id, *window, str(receipt_id)],
+    ):
+        value = None if text is None else ReportedValue(text, unit)
+        facts[at.astimezone(UTC)].add(Fact(at.astimezone(UTC), FactStatus(status), value, revision))
+    return {at: decide(found) for at, found in facts.items()}
 
 
 def _json(comparison: Comparison) -> Jsonb:

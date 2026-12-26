@@ -2,7 +2,7 @@
 
 import json
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import astuple, dataclass, fields
 from datetime import UTC, datetime
 from typing import Any
@@ -20,12 +20,12 @@ from tenerife.domain.model import (
     ParsedReadings,
     QuarantinedRow,
     ReportedValue,
+    Row,
     SourceRow,
 )
 
 RULE_VERSION = "decide-v1"
 
-type Row = SourceRow | MissingRow | QuarantinedRow
 type View = dict[datetime, Decision]
 
 
@@ -63,8 +63,16 @@ def connect(url: str) -> Connection:
     return connection
 
 
-def record(connection: Connection, key: StreamKey, readings: ParsedReadings) -> Recorded:
-    """Store the rows, then the decisions they change. All of it or nothing."""
+def record(
+    connection: Connection,
+    key: StreamKey,
+    readings: ParsedReadings,
+    routes: Mapping[str, str] | None = None,
+) -> Recorded:
+    """Store the rows, then the decisions they change. All of it or nothing.
+
+    ``routes`` says, by event_id, which way a row came. It has no influence.
+    """
     if connection.isolation_level is not IsolationLevel.READ_COMMITTED:
         raise ValueError("record() needs a READ COMMITTED connection, use connect()")
     with connection.transaction():
@@ -93,10 +101,16 @@ def record(connection: Connection, key: StreamKey, readings: ParsedReadings) -> 
         with connection.cursor() as cursor:
             cursor.executemany(
                 "INSERT INTO ledger.source_row"
-                " (event_id, stream_id, outcome, assertion_id, content)"
-                " VALUES (%s, %s, %s, %s, %s)",
+                " (event_id, stream_id, outcome, assertion_id, content, route)"
+                " VALUES (%s, %s, %s, %s, %s, %s)",
                 [
-                    (event_id, stream_id, *_outcome(row, assertions), content)
+                    (
+                        event_id,
+                        stream_id,
+                        *_outcome(row, assertions),
+                        content,
+                        (routes or {}).get(event_id),
+                    )
                     for event_id, (content, row) in sorted(new.items())
                 ],
             )

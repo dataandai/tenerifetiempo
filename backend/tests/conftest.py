@@ -64,3 +64,11 @@ def db(migrated: Database) -> Iterator[Database]:
     _create(database.name, migrated.name)
     yield database
     _drop(database.name)
+
+
+@pytest.fixture
+def other_db(migrated: Database) -> Iterator[Database]:
+    database = Database(f"test_{uuid4().hex}")
+    _create(database.name, migrated.name)
+    yield database
+    _drop(database.name)

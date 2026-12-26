@@ -1,0 +1,80 @@
+# Kafka and Flink, shared by compose.yaml and compose.test.yaml through "extends".
+services:
+  kafka:
+    image: apache/kafka:4.2.2
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INSIDE://:9092,OUTSIDE://:9094,CONTROLLER://:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INSIDE:PLAINTEXT,OUTSIDE:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INSIDE
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # A typing error in a name must not create a topic.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    mem_limit: 768m
+
+  topics:
+    image: apache/kafka:4.2.2
+    depends_on: {kafka: {condition: service_healthy}}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in raw.v1 results.v1; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic $$topic --partitions 3 --replication-factor 1 \
+            --config retention.ms=604800000
+        done
+
+  jobmanager:
+    build: .
+    image: tenerife-flink:2.2.2
+    command: jobmanager
+    environment: &flink
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        rest.address: jobmanager
+        rest.bind-address: 0.0.0.0
+        jobmanager.memory.process.size: 1024m
+        taskmanager.memory.process.size: 1280m
+        taskmanager.memory.managed.size: 64m
+        taskmanager.numberOfTaskSlots: 2
+        execution.checkpointing.dir: file:///checkpoints
+        execution.checkpointing.interval: 10s
+        execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+        execution.checkpointing.num-retained: 5
+        restart-strategy.type: exponential-delay
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8081/overview"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+    mem_limit: 1100m
+
+  taskmanager:
+    image: tenerife-flink:2.2.2
+    command: taskmanager
+    depends_on: {jobmanager: {condition: service_healthy}}
+    environment: *flink
+    mem_limit: 1400m
+
+  job:
+    image: tenerife-flink:2.2.2
+    command: ["sh", "/opt/tenerife/submit.sh", "keep"]
+    init: true
+    depends_on:
+      jobmanager: {condition: service_healthy}
+      topics: {condition: service_completed_successfully}
+    environment: *flink
+    mem_limit: 700m

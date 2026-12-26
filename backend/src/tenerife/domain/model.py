@@ -1,7 +1,7 @@
 """Value objects for one stream. No I/O, no clock, no floats."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -91,6 +91,22 @@ class ParsedReadings:
     rows: list[SourceRow]
     missing: list[MissingRow]
     quarantined: list[QuarantinedRow]
+
+
+type Row = SourceRow | MissingRow | QuarantinedRow
+
+
+def collect(rows: Iterable[Row]) -> ParsedReadings:
+    result = ParsedReadings([], [], [])
+    for row in rows:
+        match row:
+            case SourceRow():
+                result.rows.append(row)
+            case MissingRow():
+                result.missing.append(row)
+            case QuarantinedRow():
+                result.quarantined.append(row)
+    return result
 
 
 @dataclass(frozen=True, slots=True)

@@ -9,14 +9,15 @@ import httpx
 import psycopg
 import pytest
 from conftest import Database
+from local_delivery import deliver_all, deliver_next
 from psycopg import Connection, errors
 from simulator import Answer, Simulator, reply, simulator
 from test_cabildo import TEMP, WIND, catalogue
 
-from tenerife.ingestion import deliver
 from tenerife.ingestion.collector import SPACING, step
 from tenerife.ingestion.http import Attempt, Limits
 from tenerife.providers import cabildo
+from tenerife.storage import outbox
 from tenerife.storage.ledger import Recorded, connect, latest
 from tenerife.storage.receipts import save
 from tenerife.storage.tasks import watch
@@ -65,6 +66,7 @@ def run(
                 def clock(at: datetime = now + n * SPACING) -> datetime:
                     return at
 
+                deliver_all(c)
                 await step(
                     c,
                     client,
@@ -99,7 +101,7 @@ def test_a_reading_travels_from_the_response_to_the_ledger(db: Database) -> None
             == GOOD
         )
 
-        result = deliver.deliver_next(c)
+        result = deliver_next(c)
         assert isinstance(result, Recorded)
         assert (result.new_rows, result.decisions) == (2, 2)
         newest = latest(c, result.stream_id)
@@ -109,16 +111,16 @@ def test_a_reading_travels_from_the_response_to_the_ledger(db: Database) -> None
             "22.80",
             "ºC",
         )
-        assert deliver.deliver_next(c) is None
+        assert deliver_next(c) is None
 
 
 def test_same_body_twice_is_two_receipts_and_no_new_decision(db: Database) -> None:
     with simulator() as source, connect(db.app) as c:
         source.answers[path()] = reply(200, GOOD)
         run(c, source)
-        first = deliver.deliver_next(c)
+        first = deliver_next(c)
         run(c, source, now=NOW + timedelta(minutes=10), requests=1)
-        second = deliver.deliver_next(c)
+        second = deliver_next(c)
         assert isinstance(first, Recorded) and isinstance(second, Recorded)
         assert (second.new_rows, second.decisions) == (2, 0)
         assert source.requests == ["/stations/7/sensors", path(), path()]
@@ -146,7 +148,7 @@ def test_a_failed_attempt_is_recorded_and_queues_nothing(
         assert one(
             c, "SELECT http_status, failure FROM ledger.receipt ORDER BY recorded_at DESC LIMIT 1"
         ) == (status, failure)
-        assert deliver.deliver_next(c) is None
+        assert deliver_next(c) is None
         assert one(c, "SELECT count(*) FROM ledger.stream") == 0
 
 
@@ -160,7 +162,7 @@ def test_a_wrong_200_is_kept_but_is_not_a_success(db: Database, body: bytes) -> 
         assert one(c, "SELECT count(*) FROM ledger.raw_body WHERE body = %s", [body]) == 1
         state, error = one(c, "SELECT state, last_error FROM queue.task WHERE kind = 'live'")
         assert (state, error.startswith("unusable: ")) == ("open", True)
-        assert deliver.deliver_next(c) is None
+        assert deliver_next(c) is None
         assert one(c, "SELECT count(*) FROM ledger.stream") == 0
 
 
@@ -168,8 +170,8 @@ def test_an_unusable_stored_body_does_not_block_the_next(db: Database) -> None:
     with connect(db.app) as c:
         save(c, "cabildo", attempt(b"<html>"), WORK)
         save(c, "cabildo", attempt(), WORK)
-        assert deliver.deliver_next(c) == "unusable"
-        assert isinstance(deliver.deliver_next(c), Recorded)
+        assert deliver_next(c) == "unusable"
+        assert isinstance(deliver_next(c), Recorded)
         assert one(c, "SELECT count(*) FROM queue.outbox WHERE detail IS NOT NULL") == 1
 
 
@@ -179,7 +181,7 @@ def test_a_station_without_proven_time_shows_no_number(db: Database) -> None:
             200, readings(("2026-01-15T12:20:00", "22.80"), station="999")
         )
         run(c, source, "999")
-        result = deliver.deliver_next(c)
+        result = deliver_next(c)
         assert isinstance(result, Recorded)
         assert (result.new_rows, result.decisions, latest(c, result.stream_id)) == (1, 0, None)
         assert "time_basis_unknown" in one(c, "SELECT content FROM ledger.source_row")
@@ -214,23 +216,12 @@ def test_a_crash_after_the_ledger_write_leaves_the_work_waiting(
     with connect(db.app) as c:
         save(c, "cabildo", attempt(), WORK)
         with monkeypatch.context() as patch:
-            patch.setattr(deliver, "_finish", crash)
+            patch.setattr(outbox, "finish", crash)
             with pytest.raises(RuntimeError):
-                deliver.deliver_next(c)
+                deliver_next(c)
         assert one(c, "SELECT count(*) FROM ledger.source_row") == 0
-        result = deliver.deliver_next(c)
+        result = deliver_next(c)
         assert isinstance(result, Recorded) and result.decisions == 2
-
-
-def test_two_deliverers_never_take_the_same_work(db: Database) -> None:
-    with connect(db.app) as one_c, connect(db.app) as two:
-        save(one_c, "cabildo", attempt(), WORK)
-        one_c.commit()
-        with one_c.transaction():
-            assert isinstance(deliver.deliver_next(one_c), Recorded)
-            assert deliver.deliver_next(two) is None
-        two.commit()
-        assert deliver.deliver_next(two) is None
 
 
 @pytest.mark.parametrize(
@@ -256,4 +247,4 @@ def test_provider_name_is_stored(db: Database) -> None:
     with connect(db.app) as c:
         save(c, cabildo.PROVIDER, attempt(), None)
         assert one(c, "SELECT provider FROM ledger.receipt") == "cabildo"
-        assert deliver.deliver_next(c) is None
+        assert deliver_next(c) is None

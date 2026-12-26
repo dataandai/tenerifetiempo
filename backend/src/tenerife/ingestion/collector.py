@@ -20,7 +20,6 @@ from email.utils import parsedate_to_datetime
 import httpx
 from psycopg import Connection
 
-from tenerife.ingestion.deliver import deliver_next
 from tenerife.ingestion.http import Attempt, Limits, fetch
 from tenerife.providers import cabildo
 from tenerife.storage import tasks
@@ -81,9 +80,7 @@ async def step(
     limits: Limits | None = None,
     jitter: Callable[[], float] = random.random,
 ) -> bool:
-    """Process waiting responses, then make at most one request. False if idle."""
-    while (result := deliver_next(connection)) is not None:
-        log.info("delivered %s", result)
+    """Make at most one request and store its answer. False if idle."""
     tasks.plan(connection, cabildo.PROVIDER, now())
     task = tasks.claim(connection, cabildo.PROVIDER, now(), SPACING)
     if task is None:
@@ -172,8 +169,6 @@ async def run(connection: Connection, stop: asyncio.Event) -> None:
                     await asyncio.wait_for(stop.wait(), IDLE_SECONDS)
                 except TimeoutError:
                     pass
-    while deliver_next(connection) is not None:
-        pass
 
 
 async def main() -> int:

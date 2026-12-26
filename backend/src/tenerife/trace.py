@@ -15,7 +15,7 @@ from psycopg import Connection
 
 from tenerife.domain.decide import decide
 from tenerife.domain.model import Decision, DecisionState, Fact, FactStatus, ReportedValue
-from tenerife.ingestion.deliver import parse
+from tenerife.messaging.contract import parse
 from tenerife.storage import read
 from tenerife.storage.ledger import connect
 
@@ -35,6 +35,7 @@ def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[st
     for (
         receipt_id,
         event_id,
+        route,
         status,
         text,
         unit,
@@ -44,7 +45,7 @@ def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[st
         body,
         work,
     ) in connection.execute(
-        "SELECT r.receipt_id, e.event_id, a.status, a.value_text, a.unit, r.received_at,"
+        "SELECT r.receipt_id, e.event_id, e.route, a.status, a.value_text, a.unit, r.received_at,"
         " r.url, r.body_sha256, b.body, x.payload FROM ledger.assertion a"
         " JOIN ledger.source_row e USING (assertion_id)"
         " JOIN ledger.receipt r ON r.receipt_id = split_part(e.event_id, '/', 1)::uuid"
@@ -65,6 +66,7 @@ def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[st
         lines.append(
             f"received {received_at.astimezone(UTC):%Y-%m-%d %H:%M:%S} UTC: {status} {text} {unit}"
             f"\n    {url}\n    sha256 {digest.hex()}\n    row {event_id}"
+            f"\n    way {route or 'direct, without Kafka'}"
         )
     for change in shown.changes:
         lines.append(

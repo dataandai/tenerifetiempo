@@ -6,12 +6,12 @@ from typing import Any
 
 import pytest
 from conftest import Database
+from local_delivery import deliver_all
 from psycopg import Connection
 from simulator import Simulator, reply, simulator
 from test_collect_db import one
 from test_schedule_db import Clock, add, archive, drive
 
-from tenerife.ingestion.deliver import deliver_next
 from tenerife.storage.audit import report
 from tenerife.storage.ledger import connect
 
@@ -51,8 +51,7 @@ def collected(c: Connection, source: Simulator, clock: Clock) -> None:
 def audited(c: Connection, source: Simulator, clock: Clock) -> tuple[dict[str, Any], ...]:
     clock.at = datetime(2026, 1, 15, 1, 5, tzinfo=UTC)
     drive(c, source, clock, clock.at + timedelta(minutes=2))
-    while deliver_next(c):
-        pass
+    deliver_all(c)
     assert source.requests.count(AUDIT) == 1
     found: tuple[dict[str, Any], ...] = one(c, "SELECT before, after FROM ledger.reconciliation")
     return found

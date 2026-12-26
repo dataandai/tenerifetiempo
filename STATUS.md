@@ -2,14 +2,14 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0, M1, M2 kész · M3 következik |
-| Következő ellenőrzés | [R1](review/R1.md) és [R2](review/R2.md) átadható. Külső review még nincs, az R0-é sem |
+| Mérföldkő | M0–M3 kész · M4 következik |
+| Következő ellenőrzés | [R1](review/R1.md), [R2](review/R2.md) és [R3](review/R3.md) átadható. Külső review még nincs, az R0-é sem |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
-| Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka, Flink és felület még nincs |
-| Ellenőrzött kódverzió | Az M2c commit, lásd `git log` |
-| Utolsó futás | 2026-12-26: 158 alap- és 119 adatbázisteszt PASS, ruff és mypy hibátlan |
-| Legnagyobb nyitott kérdés | Belefér-e a Kafka és a Flink a gép memóriájába (M3 eleje) |
-| Következő művelet | M3: memóriamérés, majd egy esemény valódi Kafka → Flink → Kafka körben |
+| Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Felület még nincs |
+| Ellenőrzött kódverzió | Az M3 commit, lásd `git log` |
+| Utolsó futás | 2026-12-26: 197 alap-, 119 adatbázis- és 17 Kafka–Flink-teszt PASS, ruff és mypy hibátlan |
+| Legnagyobb nyitott kérdés | Az R3 a legfontosabb külső ellenőrzés, és még nem történt meg |
+| Következő művelet | M4: völgy és állomás nézet a telefonra. Előtte a Node frissítése (18.15 régi) |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -25,7 +25,9 @@
 
 **Időalap:** 59 állomás órája igazoltan UTC, 9 nyitott, ezeket nem gyűjtjük ([ADR-002](review/ADR-002.md)). Nyers válaszok újraértelmezése csak külön, üres adatbázisba.
 
-**Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden lekérés bizonyítékként tárolja a nap összes sorát, 367 bájt/sor, a tervezett ütemmel kb. 270 MB/nap, a napi egyeztetéssel további kb. 50 MB (számított). Az API-nak külön olvasó adatbázis-szerep kell. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
+**M3:** relay → `raw.v1` → Flink SQL → `results.v1` → sink, ADR-003. T11–T13 és T15 kész. 6368 valódi sor visszajátszva, 0 eltérés. Élő próba kilőtt sinkkel és TaskManagerrel is hiánytalan. Memória kb. 1,6 GB. Részletek és a három megtalált hiba: [R3](review/R3.md).
+
+**Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden lekérés bizonyítékként tárolja a nap összes sorát, 367 bájt/sor, a tervezett ütemmel kb. 270 MB/nap, a napi egyeztetéssel további kb. 50 MB (számított). Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
 **Döntések, amelyeket a DATA.md nem írt elő pontosan:**
 

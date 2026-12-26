@@ -8,13 +8,13 @@ import psycopg
 import pytest
 from conftest import ADMIN_URL, Database
 from fastapi.testclient import TestClient
+from local_delivery import deliver_all
 from psycopg import Connection
 from simulator import reply, simulator
 from test_collect_db import NOW, one, run
 from test_schedule_db import Clock
 
 from tenerife.api import create_app
-from tenerife.ingestion.deliver import deliver_next
 from tenerife.storage import read
 from tenerife.storage.ledger import connect
 from tenerife.trace import trace
@@ -55,8 +55,7 @@ def receive(db: Database, *bodies: bytes) -> None:
             source.answers[path] = reply(200, body)
             at = NOW + n * timedelta(minutes=10)
             run(c, source, now=at, requests=1 if n else 2)
-        while deliver_next(c):
-            pass
+        deliver_all(c)
 
 
 def latest(client: TestClient) -> dict[str, Any]:

@@ -5,6 +5,7 @@ description = "Tenerife mért időjárás, backend"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "confluent-kafka>=2.16.2",
     "fastapi>=0.168.5",
     "httpx>=0.29.0",
     "psycopg-pool>=3.3.4",
@@ -31,8 +32,11 @@ packages = ["src/tenerife"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers --strict-config -m 'not db'"
-markers = ["db: needs the PostgreSQL server of compose.test.yaml"]
+addopts = "--strict-markers --strict-config -m 'not db and not stream'"
+markers = [
+    "db: needs the PostgreSQL server of compose.test.yaml",
+    "stream: also needs its Kafka and Flink (profile streaming)",
+]
 
 [tool.mypy]
 strict = true

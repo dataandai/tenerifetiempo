@@ -16,6 +16,16 @@ cd ..
 docker compose -f compose.test.yaml down
 ```
 
+Kafka és Flink is kell a `stream` tesztekhez, kb. 5 perc. Közben a tesztek szolgáltatásokat lőnek ki. A fejlesztői Kafkával és Flinkkel egyszerre ne fusson, a memória kevés hozzá.
+
+```
+docker compose -f compose.test.yaml --profile streaming up -d --build
+cd backend
+uv run pytest -m stream
+cd ..
+docker compose -f compose.test.yaml --profile streaming down -v   # csak tesztadat
+```
+
 ## Egy mérés útja
 
 Futó tesztszerver mellett, a `backend` mappából:
@@ -37,6 +47,15 @@ uv run python examples/input_to_projection.py
 uv run python -m tenerife.ingestion.collector watch 7 TEMP 10   # felvétel, 10 percenként
 uv run python -m tenerife.ingestion.collector watch 7 TEMP 10 2026-12-17   # ugyanez, visszamenőleg is
 uv run python -m tenerife.ingestion.collector run               # élő kéréseket küld, Ctrl+C-ig
+uv run python -m tenerife.messaging.relay run                    # külön terminál, TENERIFE_KAFKA=127.0.0.1:59092
+uv run python -m tenerife.messaging.sink                         # külön terminál, ugyanazzal
+```
+
+A gyűjtő csak eltárolja a válaszokat. A számok a relay, a Flink és a sink után jelennek meg. Ehhez a projekt gyökeréből:
+
+```
+docker compose --profile core --profile streaming up -d --build
+curl http://127.0.0.1:58081/jobs/overview                        # a feladat állapota RUNNING
 ```
 
 Leállításkor a megkezdett kérést még befejezi. Kilövés után a félbemaradt feladat 2 perc múlva újra indul. Csak igazolt órájú állomás vehető fel, a lista az [allomasok.md](allomasok.md)-ben van.
@@ -69,6 +88,30 @@ docker compose --profile core exec postgres psql -U postgres
 ```
 
 Leállítás: `docker compose --profile core stop`. A `down -v` a gyűjtött adatot is törli.
+
+## Ha elakad a Kafka–Flink-út
+
+```
+uv run python -m tenerife.messaging.relay status       # vár, elküldve de hiányos, legrégebbi
+uv run python -m tenerife.messaging.relay resend 60    # 60 percnél régebben elküldött, hiányos válaszok újra
+docker compose logs job --tail 20                      # miből indult újra a feladat
+```
+
+Az ismételt küldésnek nincs kettős hatása. A feladatot a `job` konténer tartja életben. Adott checkpointból vagy (`none`) a legrégebbi üzenettől így indítható, leállított `job` konténer és feladat mellett:
+
+```
+docker compose exec jobmanager sh /opt/tenerife/submit.sh from none
+```
+
+## Visszajátszás külön adatbázisba
+
+Üres, migrált céladatbázis és a tesztkörnyezet Kafkája kell hozzá. `TENERIFE_DATABASE_URL`: forrás, csak olvasva. `TENERIFE_REPLAY_URL`: cél.
+
+```
+uv run python -m tenerife.storage.replay copy
+# relay és sink a céladatbázissal, amíg a relay status 0 várakozót mutat
+uv run python -m tenerife.storage.replay compare       # 0-s kilépési kód: nincs eltérés
+```
 
 ## Mentés
 

@@ -7,7 +7,15 @@ shape observed on 2026-12-25 (docs/discovery.md, section 2).
 from datetime import date, datetime, tzinfo
 from typing import Any
 
-from tenerife.domain.model import Fact, MissingRow, ParsedReadings, QuarantinedRow, SourceRow
+from tenerife.domain.model import (
+    Fact,
+    MissingRow,
+    ParsedReadings,
+    QuarantinedRow,
+    Row,
+    SourceRow,
+    collect,
+)
 from tenerife.domain.reading import InvalidReading, loads_exact, select_reading
 from tenerife.domain.times import InvalidTime, parse_observed_at
 
@@ -63,7 +71,7 @@ def find_sensor(body: bytes, station_id: str, alias: str) -> tuple[str, str]:
 
 def check_readings(body: bytes, station_id: str, sensor_id: str) -> None:
     """Raise ResponseError unless this is an answer to the question asked."""
-    _values(body, station_id, sensor_id)
+    split_rows(body, station_id, sensor_id)
 
 
 def parse_readings(
@@ -76,31 +84,38 @@ def parse_readings(
     time_basis: tzinfo | None,
     received_at: datetime,
 ) -> ParsedReadings:
-    values = _values(body, station_id, sensor_id)
-    result = ParsedReadings([], [], [])
-    for index, item in enumerate(values):
-        event_id = f"{receipt_id}/readings.sensors[0].values[{index}]"
-        try:
-            if not isinstance(item, dict):
-                raise InvalidReading("row_not_an_object", repr(item))
-            observed_at = parse_observed_at(
-                str(item.get("observation_date")), time_basis, received_at=received_at
-            )
-            if "observation_value" not in item:
-                raise InvalidReading("field_missing", "observation_value")
-            reading = select_reading(item["observation_value"], item.get("validated_value"), unit)
-        except (InvalidReading, InvalidTime) as error:
-            result.quarantined.append(QuarantinedRow(event_id, error.code, str(error)))
-            continue
-        if reading is None:
-            result.missing.append(MissingRow(event_id, observed_at))
-        else:
-            fact = Fact(observed_at, reading.status, reading.value)
-            result.rows.append(SourceRow(event_id, fact))
-    return result
+    return collect(
+        parse_row(event_id(receipt_id, index), item, unit, time_basis, received_at)
+        for index, item in enumerate(split_rows(body, station_id, sensor_id))
+    )
 
 
-def _values(body: bytes, station_id: str, sensor_id: str) -> list[Any]:
+def event_id(receipt_id: str, index: int) -> str:
+    """Names one source row for ever: the response and the place in it."""
+    return f"{receipt_id}/readings.sensors[0].values[{index}]"
+
+
+def parse_row(
+    event_id: str, item: object, unit: str, time_basis: tzinfo | None, received_at: datetime
+) -> Row:
+    try:
+        if not isinstance(item, dict):
+            raise InvalidReading("row_not_an_object", repr(item))
+        observed_at = parse_observed_at(
+            str(item.get("observation_date")), time_basis, received_at=received_at
+        )
+        if "observation_value" not in item:
+            raise InvalidReading("field_missing", "observation_value")
+        reading = select_reading(item["observation_value"], item.get("validated_value"), unit)
+    except (InvalidReading, InvalidTime) as error:
+        return QuarantinedRow(event_id, error.code, str(error))
+    if reading is None:
+        return MissingRow(event_id, observed_at)
+    return SourceRow(event_id, Fact(observed_at, reading.status, reading.value))
+
+
+def split_rows(body: bytes, station_id: str, sensor_id: str) -> list[Any]:
+    """The rows in source order, numbers as their exact text."""
     try:
         readings = loads_exact(body)["readings"]
         station = readings["id_weatherstation"]

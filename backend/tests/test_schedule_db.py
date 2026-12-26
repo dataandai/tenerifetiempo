@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler
 import httpx
 import pytest
 from conftest import Database
+from local_delivery import deliver_all
 from psycopg import Connection
 from psycopg.pq import TransactionStatus
 from simulator import Answer, Simulator, reply, simulator
@@ -91,6 +92,7 @@ def drive(c: Connection, source: Simulator, clock: Clock, until: datetime) -> li
     async def go() -> None:
         async with httpx.AsyncClient() as client:
             while clock.at < until:
+                deliver_all(c)
                 if await step(
                     c, client, clock, base_url=source.url, limits=FAST, jitter=lambda: 1.0
                 ):
@@ -362,7 +364,7 @@ def test_a_late_catalogue_answer_does_not_replace_the_newer_one(db: Database) ->
         assert one(c, "SELECT sensor FROM queue.watch") == "700"
 
 
-def test_stop_finishes_the_request_in_progress_and_delivers_it(
+def test_stop_finishes_the_request_in_progress_and_stores_it(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     clock = Clock(datetime.now(UTC))
@@ -385,7 +387,7 @@ def test_stop_finishes_the_request_in_progress_and_delivers_it(
         asyncio.run(go())
         assert len(source.requests) == 2
         assert one(c, "SELECT count(*) FROM queue.task WHERE state = 'open'") == 0
-        assert one(c, "SELECT count(*) FROM queue.outbox WHERE result = 'delivered'") == 1
+        assert one(c, "SELECT count(*) FROM queue.outbox WHERE result IS NULL") == 1
 
 
 def test_cancelled_during_a_request_leaves_the_task_for_the_next_worker(db: Database) -> None:
