@@ -33,7 +33,7 @@ Alap: `https://datos.tenerife.es/api/meteo/latest`
 
 **Pótolt értékek (M1b közben találtuk).** A 198-as állomás RAD sorai között kettőben üres a nyers mező, a validált mégis kitöltött. Az egyik, 40.0, pontosan a két szomszédja (37.0 és 43.0) átlaga. További két sorban mindkét mező üres, `is_visual_validated: true` mellett, tehát ez a jelző nem jelent meglévő értéket. Kezelés: [ADR-001](../review/ADR-001.md).
 
-**Napi összesítő.** Nincs benne a szélsőérték ideje, az átlaga lebegőpontos maradék (`0.73680556`), a jövőbeli napok üres sorként jönnek. A min/max értéket A min/max értéket ezért saját mérésekből vesszük, a hozzá tartozó idővel. A szolgáltató összesítője pótolt értékeket is tartalmazhat., a hozzá tartozó idővel.
+**Napi összesítő.** Nincs benne a szélsőérték ideje, az átlaga lebegőpontos maradék (`0.73680556`), a jövőbeli napok üres sorként jönnek. A min/max értéket ezért saját mérésekből vesszük, a hozzá tartozó idővel. A szolgáltató összesítője pótolt értékeket is tartalmazhat.
 
 **Eső.** 12-17-én a 10 perces sorok összege 23.4 mm, a szolgáltató napi összege szintén 23.4 mm, a sorozat nem monoton. A RAIN tehát 10 perces periódusösszeg, nem számláló (M, egy állomás egy napja). A napi határ kezelése nem dönthető el, mert mindkét éjféli érték 0.
 

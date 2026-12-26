@@ -5,7 +5,7 @@ import pytest
 
 from tenerife.domain.decide import project
 from tenerife.domain.model import ParsedReadings
-from tenerife.providers.cabildo import ResponseError, parse_readings
+from tenerife.providers.cabildo import ResponseError, find_sensor, parse_readings
 
 BODY = (Path(__file__).parent / "fixtures" / "cabildo_mixed.synthetic.json").read_bytes()
 
@@ -79,3 +79,33 @@ def test_an_absurd_number_is_quarantined_and_does_not_hide_good_rows(token: str)
     )
     assert len(parsed.rows) == 4
     assert [q.code for q in parsed.quarantined].count("value_not_a_number") == 2
+
+
+def catalogue(*sensors: str, station: str = "7") -> bytes:
+    listed = ",".join(sensors)
+    return f'{{"stations":[{{"id_weatherstation":{station},"sensors":[{listed}]}}]}}'.encode()
+
+
+TEMP = '{"id_weatherstationsensor":668,"sensor_alias":"TEMP","unit":"ºC"}'
+WIND = '{"id_weatherstationsensor":666,"sensor_alias":"WSP","unit":"m/s"}'
+
+
+def test_sensor_id_and_unit_come_from_the_catalogue() -> None:
+    assert find_sensor(catalogue(WIND, TEMP), "7", "TEMP") == ("668", "ºC")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        catalogue(WIND),
+        catalogue(TEMP, TEMP),
+        catalogue(TEMP, station="8"),
+        catalogue(TEMP.replace('"ºC"', "null")),
+        b"<html>",
+        b"[]",
+    ],
+    ids=["absent", "twice", "other station", "no unit", "html", "list"],
+)
+def test_a_doubtful_catalogue_is_refused(body: bytes) -> None:
+    with pytest.raises(ResponseError):
+        find_sensor(body, "7", "TEMP")

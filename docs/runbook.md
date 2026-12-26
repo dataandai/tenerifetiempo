@@ -31,6 +31,8 @@ uv run python examples/input_to_projection.py
 2. `docker compose --profile core up -d --wait`. A port 127.0.0.1:55432.
 3. A `backend` mappából a migráció, a tulajdonosi jelszóval: `TENERIFE_MIGRATION_URL=postgresql://tenerife_owner:…@127.0.0.1:55432/tenerife uv run alembic upgrade head`
 
+4. Egy folyam egyszeri lekérése. Két élő kérést küld a Cabildónak, percenként legfeljebb négyszer futtasd. A `backend` mappából: `TENERIFE_DATABASE_URL=postgresql://tenerife_app:…@127.0.0.1:55432/tenerife uv run python -m tenerife.ingestion.collect 7 TEMP`
+
 **Jelszócsere:** a `.env` átírása egy már létező adatbázisban önmagában nem változtat jelszót. Előbb az adatbázisban cseréld, utána írd át a `.env`-ben is. Ezt az interaktív lépést még nem futtattuk, csak az `ALTER ROLE … PASSWORD` megfelelőjét:
 
 ```

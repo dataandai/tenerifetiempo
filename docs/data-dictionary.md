@@ -1,6 +1,6 @@
 # Adatszótár
 
-A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációban](../backend/src/tenerife/storage/migrations/versions/0001_ledger.py) van.
+A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációkban](../backend/src/tenerife/storage/migrations/versions/) van.
 
 ## `ledger`: a futtatói szerep csak olvas és beszúr
 
@@ -12,6 +12,14 @@ A szabályok a [DATA.md](DATA.md)-ben, a pontos séma a [migrációban](../backe
 | `decision` | Egy időpont üzleti állapotának változása | `seq`: folyamonkénti helyi sorszám, a forrás igazságáról nem mond semmit. `rule_version` |
 | `decision_evidence` | A döntéskor ismert állítások | Csak állapotváltozáskor keletkezik. Az összes bizonyíték: `assertion` és `source_row` |
 | `anomaly` | Ismert `event_id` más tartalommal | Az első tartalom marad érvényben, a második itt látszik |
+| `receipt` | Egy HTTP-próbálkozás. Teljes válasznál státusz és törzs, különben a `failure` oka |
+| `raw_body` | Egy eredeti választörzs bájtra pontosan. Azonos törzs egyszer van meg, a `receipt` sorok külön maradnak |
+
+## `queue`
+
+| Tábla | Egy sor jelentése |
+|---|---|
+| `outbox` | Egy eltárolt válasz feldolgozási feladata. Üres `result`: vár. `delivered`: a sorai a ledgerben vannak. `unusable`: a teljes válasz értelmezhetetlen, az ok a `detail` mezőben |
 
 ## `projection`: törölhető és a ledgerből újraépíthető
 

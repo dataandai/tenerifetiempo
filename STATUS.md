@@ -2,20 +2,26 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0 és M1 kész · M2 következik |
+| Mérföldkő | M0, M1, M2a kész · M2b következik |
 | Következő ellenőrzés | [R1](review/R1.md) átadható. Külső review még nincs, az R0-é sem |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
-| Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, `backend/`. Nincs hálózati hívás |
-| Ellenőrzött kódverzió | Az M1c commit, lásd `git log` |
-| Utolsó futás | 2026-12-26: 103 alap- és 58 adatbázisteszt PASS, ruff és mypy hibátlan |
-| Legnagyobb nyitott kérdés | A többi állomás időalapja (64 nincs igazolva) |
-| Következő művelet | M2: egy Cabildo-kérés, a nyers válasz és az outbox egy tranzakcióban (TX1) |
+| Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, egyszeri élő lekérés, `backend/`. Nincs ütemezés |
+| Ellenőrzött kódverzió | Az M2a commit, lásd `git log` |
+| Utolsó futás | 2026-12-26: 122 alap- és 77 adatbázisteszt PASS, ruff és mypy hibátlan |
+| Legnagyobb nyitott kérdés | Az ismétlődő sorok tárhelye, lásd M2a. A többi állomás időalapja (64 nincs igazolva) |
+| Következő művelet | M2b: takarékos bizonyítéktárolás, majd ütemezés, bérlet, kérési keret, újrapróbálás |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
 **M1b:** V01–V12 minden sorrendben, 1000 véletlen ismétléssel, és 1000 generált eset egy független orákulummal összevetve. A tokens, local_times és calendar_days esetek is zöldek. T01 kész.
 
 **M1c:** ledger, nézet, két konkurens író, megölt folyamat, újraépítés, mentés és visszaállítás. T01, T03, T04, T05 kész, T02-ből az API-határ M4 feladata. Eljárások: [runbook](docs/runbook.md). Korlátok: [R1](review/R1.md).
+
+**M2a:** egy folyam egyszeri lekérése. A nyers válasz és a feladat egy tranzakcióban, utána értelmezés és ledger. Hibás, csonka, túl nagy és túl lassú válasz helyi szimulátorral kipróbálva, 12/12 mutáció elkapva. Első élő futás 2026-12-26 09:48 UTC: 203 sor, 202 mérés, 1 hiány. A nyers válasz és a nézet minden értéke egyezik, a legfrissebb 7/TEMP 09:40-kor `16.3 ºC`. A tegnapi mentés 111 sora változatlan.
+
+**M2a által talált tárhelygond:** minden lekérés újra tárolja a nap összes sorát bizonyítékként, 367 bájt/sor. 10 percenként kérve ez 4,2 MB szenzoronként naponta, a tervezett ütemmel kb. 270 MB/nap. Rendszeres gyűjtés előtt meg kell oldani.
+
+**M2b-ben eldöntendő:** karanténba tett sor új időszabállyal újraértelmezve azonos `event_id`-t és más tartalmat adna, vagyis anomáliát. Addig nem igazolt állomást nem gyűjtünk.
 
 **Döntések, amelyeket a DATA.md nem írt elő pontosan:**
 
