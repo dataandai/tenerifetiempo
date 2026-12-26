@@ -8,7 +8,7 @@
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, `backend/`. Nincs hálózati hívás |
 | Ellenőrzött kódverzió | Az M1c commit, lásd `git log` |
 | Utolsó futás | 2026-12-26: 103 alap- és 58 adatbázisteszt PASS, ruff és mypy hibátlan |
-| Legnagyobb nyitott kérdés | A Cabildo pótolja a hiányzó méréseket ([ADR-001](review/ADR-001.md)). A többi állomás időalapja |
+| Legnagyobb nyitott kérdés | A többi állomás időalapja (64 nincs igazolva) |
 | Következő művelet | M2: egy Cabildo-kérés, a nyers válasz és az outbox egy tranzakcióban (TX1) |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
@@ -22,7 +22,7 @@
 - Verziós és verzió nélküli tény ugyanarra az időpontra: `conflict`.
 - Verzió nélküli visszavonás és validált érték együtt: `conflict`. Visszavonás és nyers érték együtt: `withdrawn`. Szám egyik esetben sem látszik.
 - A forrásidő legfeljebb 5 perccel lehet későbbi a fogadás idejénél, azon túl `time_in_future`.
-- Validált érték nyers nélkül: karantén, ADR-001.
+- Validált érték nyers nélkül: karantén, rejtve marad. Ádám 2026-12-26-án megerősítette, ADR-001.
 
 **Függő:** időszak eleje vagy vége a címkében, 64 állomás időpróbája, valós 429, Portus-feltételek, IOC-értékek kiírása (M5).
 

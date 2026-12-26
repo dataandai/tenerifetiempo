@@ -31,6 +31,15 @@ uv run python examples/input_to_projection.py
 2. `docker compose --profile core up -d --wait`. A port 127.0.0.1:55432.
 3. A `backend` mappából a migráció, a tulajdonosi jelszóval: `TENERIFE_MIGRATION_URL=postgresql://tenerife_owner:…@127.0.0.1:55432/tenerife uv run alembic upgrade head`
 
+**Jelszócsere:** a `.env` átírása egy már létező adatbázisban önmagában nem változtat jelszót. Előbb az adatbázisban cseréld, utána írd át a `.env`-ben is. Ezt az interaktív lépést még nem futtattuk, csak az `ALTER ROLE … PASSWORD` megfelelőjét:
+
+```
+docker compose --profile core exec postgres psql -U postgres
+\password tenerife_app
+\password tenerife_owner
+\password postgres
+```
+
 Leállítás: `docker compose --profile core stop`. A `down -v` a gyűjtött adatot is törli.
 
 ## Mentés
