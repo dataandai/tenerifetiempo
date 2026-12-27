@@ -6,7 +6,7 @@
 | Következő ellenőrzés | Az [M5.1a](review/M5.1a-RESPONSE.md) és az új források ([ADR-007](review/ADR-007.md)) független ellenőrzése: adapter, [ADR-006 tervezet](review/ADR-006.md), bizonyítékok. [R1](review/R1.md) és [R2](review/R2.md) külön review-t még nem kapott |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
-| Ellenőrzött kódverzió | Az új források commitja (`M5.1b`) |
+| Ellenőrzött kódverzió | `3b61029` |
 | Utolsó futás | 2026-12-27: 295 alap-, 239 adatbázis-, 20 Kafka–Flink-, 66 felület- és 32 böngészős teszt PASS, ruff, mypy és tsc hibátlan |
 | Legnagyobb nyitott kérdés | Az ismételt sorok bizonyítéka és tárolása: ma kb. 870 MB/nap a PostgreSQL-ben ([ADR-006 tervezet](review/ADR-006.md), nincs bekapcsolva) |
 | Következő művelet | Külső ellenőrzés, egynapos élő próba, Ádám döntése az ADR-006-ról. Addig nincs ismétlésszűrés |
