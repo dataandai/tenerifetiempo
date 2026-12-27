@@ -1,4 +1,4 @@
-"""The station list of every network as one CSV, and what the island gains from it.
+"""The station list of every network as one CSV. The coverage comes from it: coverage.py.
 
     python tools/discovery/inventory.py review/M5.0-STATION-INVENTORY.csv
 
@@ -10,11 +10,9 @@ import csv
 import json
 import sys
 from collections import Counter, defaultdict
-from pathlib import Path
 
 import overlaps
 
-COAST = Path(__file__).parents[2] / "frontend/src/coast.json"
 # Calculated by the network from other readings, so not something an instrument measured.
 DERIVED = {"tpr", "pres_nmar", "geo700", "geo850", "geo925", "Dew point (avg.)", "NOX", "NOx"}
 # Several statistics of one quantity count once.
@@ -55,23 +53,78 @@ CABILDO = {
     "WDR": "wind direction",
     "RAD": "solar radiation",
 }
-# Names of the assignment, with a point in the middle of the place (project's own choice).
-PLACES = {
-    "Izaña": (28.309, -16.499),
-    "Teide (csúcs)": (28.272, -16.642),
-    "Puerto de la Cruz": (28.414, -16.549),
-    "La Orotava": (28.390, -16.523),
-    "Los Realejos": (28.385, -16.583),
-    "La Laguna": (28.488, -16.316),
-    "Tenerife Norte": (28.483, -16.342),
-    "Tenerife Sur": (28.045, -16.572),
-    "Santa Cruz": (28.467, -16.250),
-    "Anaga (Taganana)": (28.560, -16.217),
-    "Teno (Punta de Teno)": (28.342, -16.921),
-    "Vilaflor": (28.156, -16.636),
-    "Adeje": (28.122, -16.726),
-    "Arona": (28.100, -16.681),
-    "Güímar": (28.311, -16.413),
+
+# What stands between a network and the application, each question of its own. PROVEN means an
+# answer we have seen, DOCUMENTED what the operator writes. Sources: M5.0-PROVIDER-MATRIX.md.
+TERMS = {
+    "cabildo": (
+        "PROVEN",
+        "PROVEN",
+        "DOCUMENTED (catalogue licence)",
+        "PROVEN UTC for the ACTIVE stations",
+        "licence of the readings API itself",
+    ),
+    "aemet": (
+        "PROVEN (key)",
+        "PROVEN",
+        "DOCUMENTED yes, with attribution",
+        "PROVEN, offset in the data",
+        "none known",
+    ),
+    "grafcan": (
+        "PROVEN for the daily archive only",
+        "NOT PROVEN, the live API asks for a key",
+        "DOCUMENTED yes, for the archive",
+        "PROVEN, offset in the data",
+        "key and terms of the live API; altitude",
+    ),
+    "air": (
+        "PROVEN",
+        "PROVEN",
+        "UNCLEAR for the JSON of the web page",
+        "UNKNOWN in summer",
+        "written permission; summer time zone",
+    ),
+    "metar": (
+        "PROVEN",
+        "PROVEN",
+        "DOCUMENTED yes",
+        "DOCUMENTED UTC",
+        "operator of the instruments",
+    ),
+    "puertos": (
+        "PROVEN",
+        "PROVEN",
+        "CONTRADICTORY documents",
+        "DOCUMENTED UTC",
+        "written permission; reference and sign of the level",
+    ),
+    "ioc": (
+        "PROVEN",
+        "PROVEN",
+        "DOCUMENTED non-commercial only",
+        "DOCUMENTED UTC",
+        "purpose of the application; reference and sign of the level",
+    ),
+}
+# Levels: review/M5.0-OVERLAPS.md. The weak candidates are only there.
+RELATIONS = {
+    ("ioc", "tene"): "PROBABLE same instrument: puertos 3471",
+    ("puertos", "3471"): "PROBABLE same instrument: ioc tene",
+    ("cabildo", "210"): "PROBABLE same instrument: OCCET file Vilaflor",
+    ("cabildo", "211"): "PROBABLE same instrument: OCCET file Cascajo",
+    ("cabildo", "212"): "PROBABLE same instrument: OCCET file Erjos",
+    ("cabildo", "213"): "PROBABLE same instrument: OCCET file Siete Fuentes",
+    ("aemet", "C429I"): "CANDIDATE: metar GCTS",
+    ("metar", "GCTS"): "CANDIDATE: aemet C429I",
+    ("aemet", "C447A"): "CANDIDATE: metar GCXO",
+    ("metar", "GCXO"): "CANDIDATE: aemet C447A",
+    ("aemet", "C458Z"): "CANDIDATE: air 43",
+    ("air", "43"): "CANDIDATE: aemet C458Z",
+    ("aemet", "C449C"): "CANDIDATE: air 37",
+    ("air", "37"): "CANDIDATE: aemet C449C",
+    ("cabildo", "194"): "CANDIDATE: aemet C469E",
+    ("aemet", "C469E"): "CANDIDATE: cabildo 194",
 }
 
 
@@ -177,7 +230,7 @@ def rows() -> list[dict]:
             25,
             "UNKNOWN",
             [],
-            "LISTED, NO DATA SEEN",
+            "CATALOGUED, NO LIVE DATA SEEN",
             "",
             "NO DATA",
         ),
@@ -237,7 +290,7 @@ def rows() -> list[dict]:
             None,
             "60 s",
             ["sea level"],
-            "ACTIVE, SAME INSTRUMENT AS puertos 3471",
+            "ACTIVE",
             "",
             "NON-COMMERCIAL",
         ),
@@ -272,6 +325,11 @@ def rows() -> list[dict]:
 
 def line(net, provider, operator, ident, name, lat, lon, alt, every, measured, state, last, use):  # type: ignore[no-untyped-def]
     known = "UNKNOWN"
+    access, live, share, zone, still_open = TERMS[net]
+    if use == "NO DATA":
+        access = live = "NO DATA SEEN"
+    if net == "cabildo" and state != "ACTIVE":
+        zone = "NOT PROVEN"
     return {
         "network": net,
         "provider": provider,
@@ -287,91 +345,16 @@ def line(net, provider, operator, ident, name, lat, lon, alt, every, measured, s
         "state": state,
         "last_row_seen": last or "",
         "use": use,
+        "access": access,
+        "live_data": live,
+        "redistribution": share,
+        "time_zone": zone,
+        "open_conditions": still_open,
+        "instrument_relation": RELATIONS.get((net, ident), "NONE RECORDED"),
         "evidence": "DOCUMENTED (position, name); MEASURED (state, quantities)"
         if state.startswith("ACTIVE")
         else "DOCUMENTED",
     }
-
-
-def rings() -> list[list[tuple[float, float]]]:
-    """The coast as lists of (lon, lat), however deep the file nests them."""
-    found: list[list[tuple[float, float]]] = []
-
-    def walk(node: object) -> None:
-        if isinstance(node, dict):
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list) and node:
-            if isinstance(node[0], list) and len(node[0]) == 2 and isinstance(node[0][0], float):
-                found.append([(float(a), float(b)) for a, b in node])
-            else:
-                for value in node:
-                    walk(value)
-
-    walk(json.loads(COAST.read_text(encoding="utf-8")))
-    return found
-
-
-def inside(lon: float, lat: float, ring: list[tuple[float, float]]) -> bool:
-    odd = False
-    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
-        if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
-            odd = not odd
-    return odd
-
-
-def coverage(stations: list[dict]) -> None:
-    old = [s for s in stations if s["network"] == "cabildo" and s["state"] == "ACTIVE"]
-    new = old + [
-        s
-        for s in stations
-        if s["network"] in ("aemet", "grafcan", "air")
-        and s["state"] == "ACTIVE"
-        and "air temperature" in s["measured_quantities"]
-    ]
-    old = [s for s in old if "air temperature" in s["measured_quantities"]]
-
-    def nearest(place: tuple[float, float], among: list[dict]) -> tuple[float, dict]:
-        here = {"lat": place[0], "lon": place[1]}
-        return min(
-            ((overlaps.km(here, {"lat": s["latitude"], "lon": s["longitude"]}), s) for s in among),
-            key=lambda p: p[0],
-        )
-
-    coast = max(rings(), key=len)
-    grid = [
-        (la / 200, lo / 200)
-        for la in range(5580, 5730)
-        for lo in range(-3400, -3210)
-        if inside(lo / 200, la / 200, coast)
-    ]
-    print(f"grid points on land {len(grid)}; with thermometer {len(old)} -> {len(new)} stations")
-    for name, group in (("before", old), ("after", new)):
-        away = sorted(nearest(p, group)[0] for p in grid)
-        print(
-            f"{name}: distance to the nearest thermometer mean {sum(away) / len(away):.2f} km,"
-            f" median {away[len(away) // 2]:.2f}, p95 {away[int(len(away) * 0.95)]:.2f},"
-            f" max {away[-1]:.2f}, land within 3 km {sum(a <= 3 for a in away) / len(away):.1%}"
-        )
-    for name, place in PLACES.items():
-        a, b = nearest(place, old), nearest(place, new)
-        print(
-            f"{name}: {a[0]:.1f} km {a[1]['station_id']} {a[1]['name'][:20]}"
-            f" -> {b[0]:.1f} km {b[1]['network']} {b[1]['station_id']} {b[1]['name'][:40]}"
-        )
-    for name, group in (("before", old), ("after", new)):
-        bands = Counter(
-            min(int(float(s["altitude_m"]) // 500), 4)
-            for s in group
-            if s["altitude_m"] != "UNKNOWN"
-        )
-        print(
-            name,
-            "per 500 m of altitude",
-            dict(sorted(bands.items())),
-            "unknown",
-            sum(s["altitude_m"] == "UNKNOWN" for s in group),
-        )
 
 
 if __name__ == "__main__":
@@ -392,4 +375,3 @@ if __name__ == "__main__":
             "quantities:",
             dict(Counter(q for s in mine for q in s["measured_quantities"].split("; "))),
         )
-    coverage(table)

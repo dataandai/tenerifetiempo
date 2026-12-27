@@ -9,13 +9,13 @@ the Cabildo values. Closeness alone proves nothing: every pair is compared hour 
 import csv
 import io
 import json
-import math
 import re
 import sys
 import urllib.request
 from datetime import UTC, datetime, timedelta
 
 from fetch import OUT
+from geometry import km
 
 OWN = "http://127.0.0.1:8010/api/v1"
 NEAR_KM = 1.5
@@ -28,13 +28,6 @@ def latest(name: str, encoding: str = "utf-8") -> str:
 def own(path: str):  # type: ignore[no-untyped-def]
     with urllib.request.urlopen(OWN + path, timeout=30) as answer:
         return json.load(answer)
-
-
-def km(a: dict, b: dict) -> float:
-    la, lb = math.radians(a["lat"]), math.radians(b["lat"])
-    dlon = math.radians(b["lon"] - a["lon"])
-    h = math.sin((lb - la) / 2) ** 2 + math.cos(la) * math.cos(lb) * math.sin(dlon / 2) ** 2
-    return 2 * 6371.0088 * math.asin(math.sqrt(h))
 
 
 def on_island(lat: float, lon: float) -> bool:
@@ -162,7 +155,10 @@ if __name__ == "__main__":
     pairs = []
     for i, a in enumerate(known):
         for b in known[i + 1 :]:
-            if a["net"] != b["net"] and (away := km(a, b)) < NEAR_KM:
+            if (
+                a["net"] != b["net"]
+                and (away := km(a["lat"], a["lon"], b["lat"], b["lon"])) < NEAR_KM
+            ):
                 pairs.append((away, a, b))
     for away, a, b in sorted(pairs, key=lambda p: p[0]):
         x, y = temperatures(a["net"], a["id"]), temperatures(b["net"], b["id"])
