@@ -156,6 +156,61 @@ def test_a_provider_that_never_answers_holds_up_only_itself(db: Database) -> Non
     assert rows == [("aemet", "open", True, False), ("metar", "closed", False, True)]
 
 
+def test_every_provider_fails_in_its_own_way_and_comes_back_alone(db: Database) -> None:
+    """All at once: AEMET refuses the key, METAR is busy, the air network is unreachable."""
+    asked = {"aemet": 0, "metar": 0, "air": 0}
+
+    async def refuses(_: httpx.Request) -> httpx.Response:
+        asked["aemet"] += 1
+        return httpx.Response(401)
+
+    async def busy(_: httpx.Request) -> httpx.Response:
+        asked["metar"] += 1
+        return httpx.Response(429, headers={"Retry-After": "1800"})
+
+    async def unreachable(_: httpx.Request) -> httpx.Response:
+        asked["air"] += 1
+        raise httpx.ConnectError("getaddrinfo failed")
+
+    def state() -> list[Any]:
+        with connect(db.app) as c:
+            return c.execute(
+                "SELECT provider, last_error, circuit,"
+                " round(extract(epoch FROM blocked_until - last_attempt_at) / 60)"
+                " FROM queue.quota WHERE provider IN ('aemet', 'air', 'metar') ORDER BY 1"
+            ).fetchall()
+
+    async def go() -> None:
+        async with (
+            Running(db, "aemet", refuses, policy=Policy(1, timedelta(0))),
+            Running(db, "metar", busy),
+            Running(db, "air", unreachable),
+        ):
+            await until(lambda: all(receipts(db, p) == 1 for p in asked))
+            await asyncio.sleep(0.5)
+        assert asked == {"aemet": 1, "metar": 1, "air": 1}
+        failing = state()
+        assert failing == [
+            ("aemet", "refused", "open", 60),
+            ("air", "ConnectError", "closed", None),
+            ("metar", "busy", "open", 30),
+        ]
+        # The pause of one is over: only its own row changes.
+        with connect(db.owner) as c:
+            c.execute(
+                "UPDATE queue.quota SET blocked_until = clock_timestamp(),"
+                " next_at = clock_timestamp() WHERE provider = 'metar'"
+            )
+            c.execute(
+                "UPDATE queue.resource SET next_due_at = clock_timestamp() WHERE provider = 'metar'"
+            )
+        async with Running(db, "metar", metar):
+            await until(lambda: receipts(db, "metar") == 2)
+        assert state() == [*failing[:2], ("metar", None, "closed", None)]
+
+    asyncio.run(go())
+
+
 def test_questions_run_in_parallel_up_to_the_limit(db: Database) -> None:
     now = most = 0
 
