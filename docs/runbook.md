@@ -193,9 +193,23 @@ Visszafelé nincs automatikus út, mert a ledger törlése adatvesztés. Migrác
 
 **M4.5, 0007 és 0008:** csak új oszlopok és egy új tábla. Sorrend: gyűjtő, relay, sink és API leállítása, mentés, `uv run alembic upgrade head`, `verify`, indítás. Az új program a régi sémával nem indul el. Visszaút: a régi program az új sémával is működik, mert a bővítést nem ismeri, ezért a séma maradhat.
 
+## Új források: AEMET, METAR, levegőminőség
+
+A Cabildo gyűjtője mellett, külön folyamatban, ugyanazzal a `TENERIFE_DATABASE_URL` értékkel. Döntések: [ADR-007](../review/ADR-007.md).
+
+```
+uv run python -m tenerife.ingestion.sources run aemet metar        # AEMET_API_KEY is kell
+uv run python -m tenerife.ingestion.sources run aemet metar air    # levegőminőség: csak saját gépen
+uv run python -m tenerife.ingestion.sources status                 # 1-es kilépési kód: 3 órája nincs jó válasz
+```
+
+A levegőminőségi állomások csak akkor látszanak, ha az API `TENERIFE_LOCAL_SOURCES=1` mellett indul. Más által elérhető gépen ne állítsd be, amíg nincs engedély.
+
+Hosszú leállás után csak a válasz ablaka jön vissza: AEMET 12, METAR 3, levegő 24 óra. A korábbi lyuk megmarad.
+
 ## AEMET-kulcs: beállítás és csere
 
-A kulcs csak a gitignore-olt `.env` fájlban él, `AEMET_API_KEY` néven. Ma egyedül a `tools/discovery/` olvassa, a futó rendszer nem. Fejlécben megy el, URL-ben soha.
+A kulcs csak a gitignore-olt `.env` fájlban él, `AEMET_API_KEY` néven. A `tools/discovery/` onnan olvassa, a gyűjtő (`ingestion/sources.py`) az azonos nevű környezeti változóból. Fejlécben megy el, URL-ben soha.
 
 **Csere** lejárat előtt, vagy azonnal, ha a kulcs máshol is megjelent:
 

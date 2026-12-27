@@ -60,9 +60,17 @@ test("a group stands in the middle of its members", () => {
   ]);
 });
 
-test("close enough every station stands alone", () => {
+test("close enough only close neighbours share a point", () => {
   const points = places.map((p) => ({ ...p, x: p.x * CLOSEST, y: p.y * CLOSEST }));
-  expect(grouped(points, BOX, SQUARE).filter((g) => g.members.length > 1)).toEqual([]);
+  const groups = grouped(points, BOX, SQUARE).filter((g) => g.members.length > 1);
+  // Two networks at one airport, and the air quality stations of Santa Cruz.
+  for (const { members } of groups)
+    for (const a of members)
+      for (const b of members)
+        expect(Math.hypot(a.x - b.x, a.y - b.y) / CLOSEST).toBeLessThan(1); // kilometre
+  // Two stations of the Cabildo never do.
+  for (const { members } of groups)
+    expect(members.filter(({ id }) => /^\d/.test(id)).length).toBeLessThan(2);
 });
 
 test("the nearest station counts even without a value", () => {

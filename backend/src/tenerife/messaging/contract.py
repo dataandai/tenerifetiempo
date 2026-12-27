@@ -22,11 +22,13 @@ from uuid import UUID
 
 from tenerife.domain.model import ParsedReadings, QuarantinedRow, Row, SourceRow, collect
 from tenerife.providers.base import Adapter
+from tenerife.storage.ledger import StreamKey
 
 SCHEMA = "1"
 RAW_TOPIC = "raw.v1"
 RESULT_TOPIC = "results.v1"
 MAX_ROW_CHARS = 10_000  # a normal row has about 150, Kafka accepts 1 MB
+NAMES = ("station", "sensor", "alias", "unit")
 
 
 class BadMessage(Exception):
@@ -50,7 +52,7 @@ def parse(
 ) -> ParsedReadings:
     """The rows of a stored response, without the detour. Same input, same rows."""
     return collect(
-        adapter.read(f"{receipt_id}/{item.locator}", item.content, work, received_at)
+        adapter.read(f"{receipt_id}/{item.locator}", item.content, item.names or work, received_at)
         for item in adapter.split(work, body)
     )
 
@@ -66,6 +68,7 @@ def expected(
         if row is not None and len(row) > MAX_ROW_CHARS:
             row = None
         date = item.time_text
+        names = item.names or work
         messages.append(
             {
                 "schema": SCHEMA,
@@ -73,10 +76,10 @@ def expected(
                 "receipt_id": str(receipt_id),
                 "position": str(index),
                 "rows": str(len(items)),
-                "station": work["station"],
-                "sensor": work["sensor"],
-                "alias": work["alias"],
-                "unit": work["unit"],
+                "station": names["station"],
+                "sensor": names["sensor"],
+                "alias": names["alias"],
+                "unit": names["unit"],
                 "received_at": received_at.astimezone(UTC).isoformat(),
                 "observation_date": date if isinstance(date, str) and len(date) < 100 else None,
                 "row": row,
@@ -89,10 +92,10 @@ def raw_messages(
     adapter: Adapter, work: Mapping[str, str], body: bytes, receipt_id: UUID, received_at: datetime
 ) -> Iterator[tuple[bytes, bytes]]:
     """(key, value) for every row. Repeating it gives the same bytes."""
-    # One key per stream: its rows stay in one partition, in order.
-    stream = adapter.stream_key(work)
-    key = "/".join([stream.provider, stream.station, stream.sensor, stream.measurement])
     for message in expected(adapter, work, body, receipt_id, received_at):
+        # One key per stream: its rows stay in one partition, in order.
+        stream = stream_of(adapter, message)
+        key = "/".join([stream.provider, stream.station, stream.sensor, stream.measurement])
         # ASCII only: half a surrogate pair is legal in JSON but has no UTF-8 form.
         yield key.encode(), json.dumps(message).encode()
 
@@ -150,10 +153,28 @@ def source_row(adapter: Adapter, message: Mapping[str, str | None]) -> Row:
     assert event_id and received_at
     if message["row"] is None:
         return QuarantinedRow(event_id, "row_too_large", f"over {MAX_ROW_CHARS} characters")
-    work = {name: message[name] or "" for name in ("station", "sensor", "alias", "unit")}
     return adapter.read(
-        event_id, json.loads(message["row"]), work, datetime.fromisoformat(received_at)
+        event_id, json.loads(message["row"]), _names(message), datetime.fromisoformat(received_at)
     )
+
+
+def stream_of(adapter: Adapter, message: Mapping[str, str | None]) -> StreamKey:
+    """Where the row of one ``expected`` message belongs."""
+    return adapter.stream_key(_names(message))
+
+
+def by_stream(
+    adapter: Adapter, source: Sequence[Mapping[str, str | None]]
+) -> dict[StreamKey, list[Row]]:
+    """Every row of a response, where it belongs."""
+    found: dict[StreamKey, list[Row]] = {}
+    for message in source:
+        found.setdefault(stream_of(adapter, message), []).append(source_row(adapter, message))
+    return found
+
+
+def _names(message: Mapping[str, str | None]) -> dict[str, str]:
+    return {name: message[name] or "" for name in NAMES}
 
 
 def _differs(name: str, left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:

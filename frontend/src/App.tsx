@@ -26,7 +26,7 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [hash]);
-  const station = /^#\/allomas\/([0-9]{1,9})$/.exec(hash)?.[1];
+  const station = /^#\/allomas\/([0-9]{1,9}|[a-z]{1,9}-[0-9A-Z]{1,9})$/.exec(hash)?.[1];
   if (!station) last = hash in LISTS ? (hash as List) : START;
   const Page = LISTS[last].page;
   return (

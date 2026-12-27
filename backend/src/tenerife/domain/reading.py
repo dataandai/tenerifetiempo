@@ -27,9 +27,9 @@ class Reading:
     value: ReportedValue
 
 
-def loads_exact(body: bytes) -> Any:
+def loads_exact(body: bytes, encoding: str = "utf-8") -> Any:
     return json.loads(
-        body.decode("utf-8"),
+        body.decode(encoding),
         parse_float=JsonNumber,
         parse_int=JsonNumber,
         parse_constant=JsonConstant,

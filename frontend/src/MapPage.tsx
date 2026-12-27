@@ -1,10 +1,11 @@
 import { type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Latest, type Snapshot, type Station, snapshotUrl } from "./api";
 import coast from "./coast.json";
-import { altitudeText, timeText, valueText } from "./format";
+import { heightText, listText, timeText, valueText } from "./format";
 import { current, unusable } from "./freshness";
 import { distanceText, grouped, metresBetween, type Place, toPlace, toPlane, type XY } from "./geo";
 import { useLive } from "./live";
+import { networkOf } from "./networks";
 import { Notice, Source } from "./Notice";
 import { Value } from "./Value";
 
@@ -121,7 +122,7 @@ export function MapPage() {
           </div>
         </>
       )}
-      <Source />
+      {sites.length > 0 && <Source stations={sites.map((s) => s.station)} />}
       <p className="source">
         Partvonal: ©{" "}
         <a className="inline" href="https://www.openstreetmap.org/copyright" rel="noreferrer">
@@ -438,8 +439,12 @@ function Line({ site: { station, latest }, now }: { site: Site; now: number | nu
       <span className="where">
         <span className="name">{station.name}</span>
         <span className="small">
-          {station.municipality}, {altitudeText(station.altitude_m)} m
-          {latest && `, ${timeText(Date.parse(latest.observed_at), now ?? Date.parse(latest.observed_at))}`}
+          {listText(
+            station.municipality ?? networkOf(station).station,
+            heightText(station.altitude_m),
+            latest &&
+              timeText(Date.parse(latest.observed_at), now ?? Date.parse(latest.observed_at)),
+          )}
         </span>
         {shown?.kind === "value" && (
           <span className="small">

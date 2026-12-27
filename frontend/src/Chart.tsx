@@ -37,13 +37,25 @@ export function ticks(low: number, high: number): number[] {
   );
 }
 
-export function Chart({ history, now }: { history: History; now: number | null }) {
+const RHYTHM: Record<number, string> = { 60: "óránként", 30: "félóránként" };
+
+export function Chart({
+  history,
+  now,
+  every,
+}: {
+  history: History;
+  now: number | null;
+  every: number;
+}) {
   const [chosen, setChosen] = useState<number | null>(null);
   const all = items(history);
   const start = Date.parse(history.start);
   const end = Date.parse(history.end);
   const title =
-    now !== null && now < end ? "Mai mérések, 10 percenként" : `${dayText(start)} mérései`;
+    now !== null && now < end
+      ? `Mai mérések, ${RHYTHM[every] ?? `${every} percenként`}`
+      : `${dayText(start)} mérései`;
   const { lowest, highest } = history;
   if (all.length === 0 || lowest === null || highest === null)
     return (

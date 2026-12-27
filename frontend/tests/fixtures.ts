@@ -1,5 +1,6 @@
 /** Synthetic answers for tests only. Not measurements. */
 import catalogue from "../../backend/src/tenerife/providers/stations.json" with { type: "json" };
+import others from "../../backend/src/tenerife/providers/stations_more.json" with { type: "json" };
 import type { History, Latest, Measured, Snapshot, Station, StationLatest, Valley } from "../src/api";
 
 export const AS_OF = "2026-01-15T12:25:00Z";
@@ -28,6 +29,7 @@ export const point = (at: string, text: string | null, state: Measured["state"] 
 
 const place = (id: string, name: string, altitude: string): Station => ({
   station: id,
+  provider: "cabildo",
   name,
   source_name: `TESZT_${id}`,
   municipality: "La Orotava",
@@ -37,6 +39,7 @@ const place = (id: string, name: string, altitude: string): Station => ({
   installed_on: "1996-08-16",
   sensors: ["HUM", "RAD", "RAIN", "TEMP", "WDR", "WSP"],
   clock_proven: true,
+  every_minutes: 10,
 });
 
 export const PLACES = [
@@ -126,6 +129,29 @@ export function history(): History {
   };
 }
 
+/** A station of another network: hourly, and its source gives no municipality. */
+export const izana = (): StationLatest => ({
+  as_of: AS_OF,
+  station: {
+    ...PLACES[7]!,
+    station: "aemet-C430E",
+    provider: "aemet",
+    name: "Izaña",
+    source_name: "IZAÑA",
+    municipality: null,
+    altitude_m: "2368.93",
+    installed_on: null,
+    sensors: ["GUST_DIR_1H", "HUM", "RAIN_1H", "TEMP", "TEMP_MIN_1H"],
+    every_minutes: 60,
+  },
+  measurements: [
+    latest({ stream_id: 91, measurement: "TEMP", value_text: "4.2", unit: "°C", observed_at: "2026-01-15T11:00:00Z" }),
+    latest({ stream_id: 92, measurement: "TEMP_MIN_1H", value_text: "3.0", unit: "°C", observed_at: "2026-01-15T11:00:00Z" }),
+    latest({ stream_id: 93, measurement: "RAIN_1H", value_text: "0.0", unit: "mm", observed_at: "2026-01-15T11:00:00Z" }),
+    latest({ stream_id: 94, measurement: "GUST_DIR_1H", value_text: "270", unit: "°", observed_at: "2026-01-15T11:00:00Z" }),
+  ],
+});
+
 /** The real places, with invented numbers. 57 has no proven clock, 60 no thermometer. */
 export function snapshot(): Snapshot {
   const unproven = "57 60 89 91 95 198 199 204 215".split(" ");
@@ -136,9 +162,10 @@ export function snapshot(): Snapshot {
   };
   return {
     as_of: AS_OF,
-    stations: catalogue.stations.map((row, n) => ({
+    stations: [...catalogue.stations.map((row, n) => ({
       station: {
         station: row.station,
+        provider: "cabildo",
         name: PLACES.find((p) => p.station === row.station)?.name ?? row.name,
         source_name: row.name,
         municipality: row.municipality,
@@ -152,6 +179,23 @@ export function snapshot(): Snapshot {
       latest: unproven.includes(row.station)
         ? null
         : latest({ stream_id: n + 1, value_text: `${10 + (n % 15)}.${n % 10}`, ...invented[row.station] }),
-    })),
+    })), ...others.stations.map((row, n) => ({
+      station: {
+        station: `${row.provider}-${row.station}`,
+        provider: row.provider,
+        name: row.name,
+        source_name: row.source_name,
+        municipality: null,
+        altitude_m: row.altitude,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        installed_on: null,
+        sensors: row.sensors,
+        clock_proven: true,
+      },
+      latest: row.sensors.includes("TEMP")
+        ? latest({ stream_id: 201 + n, value_text: `${8 + (n % 12)}`, observed_at: "2026-01-15T11:00:00Z" })
+        : null,
+    }))],
   };
 }

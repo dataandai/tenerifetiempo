@@ -2,11 +2,12 @@
 
 from collections.abc import Mapping
 
-from tenerife.providers import cabildo
+from tenerife.providers import aemet, air, cabildo, metar
 from tenerife.providers.base import Adapter, UnknownAdapter
 
 ADAPTERS: dict[tuple[str, str], Adapter] = {
-    (adapter.provider, adapter.version): adapter for adapter in (cabildo.V1,)
+    (adapter.provider, adapter.version): adapter
+    for adapter in (cabildo.V1, aemet.V1, metar.V1, air.V1)
 }
 # Work stored without the name of a version, by provider. Closed list: a new provider
 # always writes ``adapter`` into its work. Cabildo still does not, so that the program

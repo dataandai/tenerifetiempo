@@ -2,14 +2,14 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész, utóellenőrzésre vár |
-| Következő ellenőrzés | Az [M5.1a](review/M5.1a-RESPONSE.md) független utóellenőrzése: adapter, [ADR-006 tervezet](review/ADR-006.md), bizonyítékok. [R1](review/R1.md) és [R2](review/R2.md) külön review-t még nem kapott |
+| Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész · M5.1b (AEMET, METAR, levegőminőség) kész és élőben fut, mindkettő külső ellenőrzésre vár |
+| Következő ellenőrzés | Az [M5.1a](review/M5.1a-RESPONSE.md) és az új források ([ADR-007](review/ADR-007.md)) független ellenőrzése: adapter, [ADR-006 tervezet](review/ADR-006.md), bizonyítékok. [R1](review/R1.md) és [R2](review/R2.md) külön review-t még nem kapott |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
-| Ellenőrzött kódverzió | `1635336` |
-| Utolsó futás | 2026-12-27: 257 alap-, 220 adatbázis-, 19 Kafka–Flink-, 66 felület- és 28 böngészős teszt PASS, ruff, mypy és tsc hibátlan |
+| Ellenőrzött kódverzió | Az új források commitja (`M5.1b`) |
+| Utolsó futás | 2026-12-27: 295 alap-, 239 adatbázis-, 20 Kafka–Flink-, 66 felület- és 32 böngészős teszt PASS, ruff, mypy és tsc hibátlan |
 | Legnagyobb nyitott kérdés | Az ismételt sorok bizonyítéka és tárolása: ma kb. 870 MB/nap a PostgreSQL-ben ([ADR-006 tervezet](review/ADR-006.md), nincs bekapcsolva) |
-| Következő művelet | Utóellenőrzés, majd Ádám dönt az M5.1b-ről. Addig nincs új forrás és nincs ismétlésszűrés |
+| Következő művelet | Külső ellenőrzés, egynapos élő próba, Ádám döntése az ADR-006-ról. Addig nincs ismétlésszűrés |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -37,6 +37,8 @@
 
 **M5.1a:** a Cabildo értelmezése adapter mögött van ([ADR-005](review/ADR-005.md)). 2925 valódi válasz 600 747 üzenete bájtra azonos a régi kóddal, két izolált adatbázis Kafka–Flink-úton 0 eltérés. Ismeretlen szolgáltató vagy verzió félreteszi a választ. Nincs migráció. A fejlesztői rendszer 2026-12-27 05:39 UTC óta élő gyűjtéssel az új kódot futtatja: az első percek 13 válasza hibátlanul lezárult, a `verify` 3160 válaszon 0 eltérést adott. Az egynapos élő próba még tart.
 
+**M5.1b:** Ádám kérésére bekötve az AEMET 17, a METAR 2 és a levegőminőségi hálózat 18 állomása ([ADR-007](review/ADR-007.md)). A térképen 105 állomás van. Nincs migráció és nincs Flink-változás. Élő gyűjtés 2026-12-27 06:06 UTC óta: mind a 19 cím elsőre válaszolt, 7380 sorból karantén és elutasítás nincs. A `verify` 3342 válasz 678 826 során 0 eltérést adott. A levegőhálózat csak ezen a gépen látszik (`TENERIFE_LOCAL_SOURCES`). GRAFCAN kulcsra, a bóják engedélyre várnak. Nem futott: valódi 401 és 429, nyári idő élő adaton, a Völgy nézet bővítése.
+
 **Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden élő lekérés két nap összes sorát tárolja bizonyítékként. Mért arányból kb. 815 MB/nap a PostgreSQL-ben, a Kafkában 7 nap alatt kb. 16 GB. A korábbi 320 MB/nap téves volt. Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
 **Döntések, amelyeket a DATA.md nem írt elő pontosan:**
@@ -50,4 +52,4 @@
 
 **Eltérés a brieftől:** a dokumentált 10 kérés/perc miatt lépcsőzetes gyűjtés: völgy minden szenzora 10, többi állomás TEMP 30 percenként, a többi szenzor megnyitáskor. Ádám elfogadta.
 
-**Környezet:** Az adatbázishoz futnia kell a Docker Desktopnak. 27 GB szabad lemez, M3 előtt memóriát kell mérni.
+**Környezet:** Az adatbázishoz futnia kell a Docker Desktopnak. 2026-12-27-én 16 GB szabad lemez maradt, a Kafka és a PostgreSQL együtt naponta több GB-ot is írhat.

@@ -1,5 +1,6 @@
 """From the simulated source to the JSON answer, and back to the source bytes."""
 
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -364,7 +365,8 @@ def test_only_the_newest_stream_of_a_replaced_sensor_is_current(
 
 def test_catalogue_lists_every_station_with_its_clock(client: TestClient) -> None:
     found = client.get("/api/v1/stations").json()
-    assert len(found["stations"]) == 68
+    count = Counter(station["provider"] for station in found["stations"])
+    assert count == {"cabildo": 68, "aemet": 17, "metar": 2}  # air only where it is allowed
     assert [s["station"] for s in found["stations"] if not s["clock_proven"]] == (
         "57 60 89 91 95 198 199 204 215".split()
     )
@@ -388,6 +390,6 @@ def test_the_map_has_every_station_and_only_measured_numbers(
     answer = client.get("/api/v1/map/snapshot")
     assert answer.headers["cache-control"] == "no-store"
     found = {row["station"]["station"]: row["latest"] for row in answer.json()["stations"]}
-    assert len(found) == 68
+    assert len(found) == 87
     assert found.pop("7")["value_text"] == "15.66"
     assert set(found.values()) == {None}

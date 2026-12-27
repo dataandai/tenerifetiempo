@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type Latest, type Station, type Today, type Valley, valleyUrl } from "./api";
-import { altitudeText, timeText } from "./format";
+import { heightText, listText, timeText } from "./format";
 import { current, unusable } from "./freshness";
 import { useLive } from "./live";
 import { Notice, Source } from "./Notice";
@@ -85,8 +85,10 @@ export function ValleyPage() {
                     <span className="where">
                       <span className="name">{station.name}</span>
                       <span className="small">
-                        {altitudeText(station.altitude_m)} m
-                        {at !== null && `, ${timeText(Date.parse(at), live.now ?? Date.parse(at))}`}
+                        {listText(
+                          heightText(station.altitude_m),
+                          at !== null && timeText(Date.parse(at), live.now ?? Date.parse(at)),
+                        )}
                       </span>
                       <span className="small">{value ? notes.join(", ") : ""}</span>
                     </span>
@@ -104,7 +106,7 @@ export function ValleyPage() {
           alacsonyabb vagy magasabb.
         </p>
       )}
-      <Source />
+      {rows.length > 0 && <Source stations={rows.map((row) => row.station)} />}
     </main>
   );
 }

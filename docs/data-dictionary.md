@@ -59,4 +59,7 @@ Az ablak minden időpontja pontosan egybe kerül: `equal`, `different`, `local_m
 - `latest`: mérésenként a legutóbb mért folyam. Lecserélt szenzor régi folyama nem látszik.
 - `history`: egy folyam `[from, to)` ablaka, alapból a mai kanári nap, legfeljebb 8 nap. `points`: minden döntés, a konfliktus is. `missing`: a tízperces rács üres időpontjai, `source_empty` (a forrás sora üres) vagy `not_received`. Az utolsó 30 percet csak akkor számítja hiánynak, ha későbbi sor már van.
 - `lowest`, `highest`: az ablak mért szélsőértéke a saját idejével, egyezésnél a legkorábbi. `complete` hamis, ha bármely várt időpontnak nincs értéke.
+- `station`: az állomás címe ebben a programban. A Cabildónál szám, másnál `szolgáltató-azonosító`, például `aemet-C430E`. `provider` és `source_id` együtt a forrás saját neve.
+- `municipality`, `altitude_m`, `installed_on` üres, ha a forrás nem adja meg.
+- `every_minutes`: ilyen sűrűn várunk mérést. A `missing` rácsa ehhez igazodik, a türelmi idő AEMET-nél és a levegőhálózatnál 90 perc.
 - `clock_proven` hamis: az állomás órája nem igazolt, nem gyűjtjük. Ha korábban igazolt volt, a régi mérései sem jelennek meg, ahogy a katalógusból kikerült műszeré sem. A bizonyíték megmarad, az `observations/{id}` kiadja.

@@ -3,6 +3,8 @@
     uv run uvicorn --factory tenerife.api:create_app
 
 Needs the app role's URL in TENERIFE_DATABASE_URL. Listens on 127.0.0.1 only.
+TENERIFE_LOCAL_SOURCES=1 also shows the sources that we may only use ourselves
+(review/ADR-007.md). Never set it where others can reach the answers.
 """
 
 import os
@@ -10,6 +12,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Annotated
 
 import psycopg
@@ -20,8 +23,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import AwareDatetime
 
 from tenerife.domain.times import CANARY, day_bounds
-from tenerife.providers import cabildo
-from tenerife.providers.stations import CATALOGUED_ON, OROTAVA, STATIONS, Station
+from tenerife.providers.stations import LOCAL_ONLY, OROTAVA, RHYTHMS, Station, shown
 from tenerife.storage import epoch, read
 from tenerife.storage.tasks import clock
 
@@ -31,12 +33,11 @@ SESSION = (
 )
 
 LONGEST = timedelta(days=8)  # of history in one answer
+STATION = "^[0-9]{1,9}$|^[a-z]{1,9}-[0-9A-Z]{1,9}$"
 
 
 @dataclass(frozen=True, slots=True)
 class Catalogue:
-    source: str
-    catalogued_on: str
     stations: list[Station]
 
 
@@ -107,12 +108,46 @@ def usable(station: Station, measurement: str) -> bool:
 def _temperatures(
     connection: Connection, as_of: datetime, stations: list[Station]
 ) -> dict[str, read.Latest]:
-    ids = [station.station for station in stations if usable(station, "TEMP")]
-    found = read.latest(connection, cabildo.PROVIDER, as_of, ids, "TEMP")
-    return {station: latest for station, (latest,) in found.items()}
+    result = {}
+    for provider in sorted({station.provider for station in stations}):
+        own = {
+            station.source_id: station.station
+            for station in stations
+            if station.provider == provider and usable(station, "TEMP")
+        }
+        found = read.latest(connection, provider, as_of, list(own), "TEMP")
+        result.update({own[source_id]: latest for source_id, (latest,) in found.items()})
+    return result
 
 
-def create_app(url: str | None = None, now: Callable[[Connection], datetime] = clock) -> FastAPI:
+def _history(
+    connection: Connection,
+    station: Station,
+    stream: int,
+    window: tuple[datetime, datetime],
+    as_of: datetime,
+) -> read.History | None:
+    rhythm = RHYTHMS[station.provider]
+    return read.history(
+        connection,
+        station.provider,
+        station.source_id,
+        stream,
+        window,
+        as_of,
+        rhythm.every,
+        rhythm.delay,
+    )
+
+
+def create_app(
+    url: str | None = None,
+    now: Callable[[Connection], datetime] = clock,
+    local_sources: bool | None = None,
+) -> FastAPI:
+    if local_sources is None:
+        local_sources = os.environ.get("TENERIFE_LOCAL_SOURCES") == "1"
+    catalogue = partial(shown, local_sources)
     pool = ConnectionPool(
         url or os.environ["TENERIFE_DATABASE_URL"],
         kwargs={"autocommit": True, "options": SESSION, "connect_timeout": 5},
@@ -132,17 +167,11 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         finally:
             pool.close()
 
-    def today(connection: Connection, as_of: datetime, latest: read.Latest, station: str) -> Today:
+    def today(
+        connection: Connection, as_of: datetime, latest: read.Latest, station: Station
+    ) -> Today:
         window = day_bounds(as_of.astimezone(CANARY).date())
-        found = read.history(
-            connection,
-            cabildo.PROVIDER,
-            station,
-            latest.stream_id,
-            window,
-            as_of,
-            cabildo.EVERY,
-        )
+        found = _history(connection, station, latest.stream_id, window, as_of)
         assert found is not None
         return Today(found.start, found.end, found.complete, found.lowest, found.highest)
 
@@ -159,7 +188,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
 
     @app.get("/api/v1/stations")
     def stations() -> Catalogue:
-        return Catalogue(cabildo.PROVIDER, CATALOGUED_ON, list(STATIONS.values()))
+        return Catalogue(list(catalogue().values()))
 
     @app.get("/api/v1/valleys/orotava")
     def orotava(response: Response) -> Valley:
@@ -175,7 +204,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
                     ValleyStation(
                         station,
                         latest,
-                        today(connection, as_of, latest, station.station) if latest else None,
+                        today(connection, as_of, latest, station) if latest else None,
                     )
                 )
         return Valley(as_of, generation, "TEMP", rows)
@@ -184,7 +213,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
     def snapshot(response: Response) -> Snapshot:
         """Every station of the catalogue, also those without a temperature."""
         response.headers["Cache-Control"] = "no-store"
-        stations = list(STATIONS.values())
+        stations = list(catalogue().values())
         with pool.connection() as connection, connection.transaction():
             as_of, generation = now(connection), epoch.current(connection)
             found = _temperatures(connection, as_of, stations)
@@ -193,7 +222,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
 
     @app.get("/api/v1/stations/{station}/history")
     def history(
-        station: Annotated[str, Path(pattern="^[0-9]{1,9}$")],
+        station: Annotated[str, Path(pattern=STATION)],
         stream: Annotated[int, Query(gt=0, lt=2**63)],
         response: Response,
         start: Annotated[AwareDatetime | None, Query(alias="from")] = None,
@@ -201,6 +230,7 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
     ) -> StationHistory:
         """Without ``from`` and ``to``: today in the Canaries."""
         response.headers["Cache-Control"] = "no-store"
+        known = catalogue().get(station)
         if (start is None) != (end is None):
             raise HTTPException(422, "from_and_to_belong_together")
         if start is not None and end is not None and not start < end <= start + LONGEST:
@@ -211,26 +241,22 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
                 window = day_bounds(as_of.astimezone(CANARY).date())
             else:
                 window = (start.astimezone(UTC), end.astimezone(UTC))
-            found = read.history(
-                connection, cabildo.PROVIDER, station, stream, window, as_of, cabildo.EVERY
-            )
+            found = _history(connection, known, stream, window, as_of) if known else None
         if found is None:
             raise HTTPException(404, "unknown_stream")
         parts = {field.name: getattr(found, field.name) for field in fields(found)}
         return StationHistory(**parts, projection_epoch=generation)
 
     @app.get("/api/v1/stations/{station}/latest")
-    def latest(
-        station: Annotated[str, Path(pattern="^[0-9]{1,9}$")], response: Response
-    ) -> StationLatest:
+    def latest(station: Annotated[str, Path(pattern=STATION)], response: Response) -> StationLatest:
         # A stored copy would keep its old freshness for ever.
         response.headers["Cache-Control"] = "no-store"
+        known = catalogue().get(station)
         with pool.connection() as connection, connection.transaction():
             as_of, generation = now(connection), epoch.current(connection)
-            found = read.station_latest(connection, cabildo.PROVIDER, station, as_of)
-        if station not in STATIONS:
-            raise HTTPException(404, "unknown_station")
-        known = STATIONS[station]
+            if known is None:
+                raise HTTPException(404, "unknown_station")
+            found = read.station_latest(connection, known.provider, known.source_id, as_of)
         found = [latest for latest in found if usable(known, latest.measurement)]
         # Nothing collected yet, or its clock is not proven: known, but without a number.
         return StationLatest(known, as_of, generation, found)
@@ -241,8 +267,9 @@ def create_app(url: str | None = None, now: Callable[[Connection], datetime] = c
         key = read.parse_id(observation_id)
         if key is not None:
             with pool.connection() as connection:
-                if (found := read.observation(connection, *key)) is not None:
-                    return found
+                found = read.observation(connection, *key)
+            if found is not None and (local_sources or found.source not in LOCAL_ONLY):
+                return found
         raise HTTPException(404, "unknown_observation")
 
     return app

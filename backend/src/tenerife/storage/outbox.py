@@ -118,9 +118,11 @@ def settle(connection: Connection, receipt_id: UUID) -> bool:
         assert found is not None
         if found[0] < len(source):
             return False
-        key = adapter.stream_key(job.work)
-        rows = [contract.source_row(adapter, message) for message in source]
-        if wrong := differences(connection, key, rows):
+        streams = contract.by_stream(adapter, source)
+        wrong: dict[str, str] = {}
+        for key, rows in streams.items():
+            wrong |= differences(connection, key, rows)
+        if wrong:
             log.error("receipt %s not closed, the ledger differs: %s", receipt_id, wrong)
             return False
         if "audit_from" in job.work:
@@ -128,8 +130,10 @@ def settle(connection: Connection, receipt_id: UUID) -> bool:
                 datetime.fromisoformat(job.work["audit_from"]),
                 datetime.fromisoformat(job.work["audit_to"]),
             )
+            # An audited response has one stream, and may have no row at all.
+            key = adapter.stream_key(job.work)
             stream_id = lock_stream(connection, key)
-            audit.save(connection, receipt_id, stream_id, window, collect(rows))
+            audit.save(connection, receipt_id, stream_id, window, collect(streams.get(key, [])))
         finish(connection, receipt_id, "delivered", None)
         return True
 

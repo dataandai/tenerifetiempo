@@ -55,17 +55,18 @@ def verify(connection: Connection, summary: Counter[str]) -> Iterator[Finding]:
                     continue
                 if result == "unusable":
                     yield {"receipt": receipt, "problem": "unusable, but it can be read"}
-                rows = [contract.source_row(adapter, message) for message in source]
-                wrong = differences(connection, adapter.stream_key(work), rows)
+                wrong: dict[str, str] = {}
+                for key, rows in contract.by_stream(adapter, source).items():
+                    wrong |= differences(connection, key, rows)
                 absent = [event for event, what in wrong.items() if what == "not in the ledger"]
-                accounted += len(rows) - len(absent)
-                summary["rows checked"] += len(rows)
+                accounted += len(source) - len(absent)
+                summary["rows checked"] += len(source)
                 if result == "delivered" and absent:
                     yield {
                         "receipt": receipt,
                         "problem": "delivered, incomplete",
                         "missing": len(absent),
-                        "rows": len(rows),
+                        "rows": len(source),
                         "first": absent[0],
                     }
                 for event_id, what in wrong.items():

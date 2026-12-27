@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -36,6 +37,7 @@ from stream_support import (
     settle_down,
     wait,
 )
+from test_providers import NOON, hour, network, report
 
 from tenerife.domain.model import Row
 from tenerife.ingestion.http import Attempt
@@ -47,6 +49,7 @@ from tenerife.storage import outbox, replay
 from tenerife.storage.ledger import _content, connect
 from tenerife.storage.rebuild import rebuild
 from tenerife.storage.receipts import save
+from tenerife.storage.verify import verify
 
 pytestmark = pytest.mark.stream
 
@@ -145,6 +148,54 @@ def test_the_real_way_gives_the_same_ledger_as_the_direct_one(
         direct += [(row.event_id, _content(row)) for row in every]
     assert sorted(direct) == [(event_id, text) for event_id, _, text in rows]
     assert ("raw", "15.60", "ºC") in [row[3:] for row in view]
+
+
+def test_one_answer_with_many_streams_goes_the_real_way(
+    db: Database, source: Consumer, sender: KafkaSender
+) -> None:
+    """AEMET, METAR and air quality beside the Cabildo, through the unchanged Flink job."""
+    work = {"adapter": "1"}
+    now = datetime(2026, 1, 15, 12, 40, tzinfo=UTC)
+    air_rows = [
+        (1, 83, NOON, 15.6, "T"),
+        (43, 83, NOON, None, "N"),
+        (43, 83, "2025-07-15T12:00:00", 9.0, "T"),
+    ]
+    answers = [
+        (
+            "aemet",
+            work | {"station": "C430E"},
+            f"[{hour(rest=',"ta":4.20,"hr":null,"prec":0.0')}]".encode("latin-1"),
+        ),
+        ("metar", work, json.dumps([report({"wdir": "VRB"}), report({}, "GCTS")]).encode()),
+        ("air", work, network(*air_rows).encode()),
+    ]
+    with connect(db.app) as c:
+        for provider, names, content in answers:
+            save(c, provider, Attempt("http://synthetic/x", now, now, 200, content), names)
+        receive(c, body({0: "1.0"}))
+        send_all(c, sender)
+        drain(c, source)
+        assert one(c, "SELECT count(*) FROM queue.outbox WHERE result = 'delivered'") == 4
+        assert one(c, OWN_REJECTED) == 0
+        assert one(c, "SELECT count(*) FROM ledger.source_row") == 3 + 6 + 3 + 1
+        found = c.execute(
+            "SELECT s.provider, s.station, s.measurement, o.value_text, o.unit"
+            " FROM projection.observation o JOIN ledger.stream s USING (stream_id)"
+            " ORDER BY 1, 2, 3"
+        ).fetchall()
+        assert found == [
+            ("aemet", "C430E", "RAIN_1H", "0.0", "mm"),
+            ("aemet", "C430E", "TEMP", "4.20", "°C"),
+            ("air", "1", "TEMP", "15.6", "°C"),
+            ("cabildo", "7", "TEMP", "1.0", "ºC"),
+            ("metar", "GCTS", "TEMP", "14", "°C"),
+            ("metar", "GCTS", "WDR", "120", "°"),
+            ("metar", "GCTS", "WSP", "11", "kt"),
+            ("metar", "GCXO", "TEMP", "14", "°C"),
+            ("metar", "GCXO", "WSP", "11", "kt"),
+        ]
+        assert list(verify(c, Counter())) == []
 
 
 def test_a_nine_day_response_fits_the_topic(

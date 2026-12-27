@@ -1,6 +1,7 @@
 """One HTTP attempt with hard limits. No retry and no database here."""
 
 import asyncio
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -29,12 +30,19 @@ class Attempt:
     receipt_id: UUID = field(default_factory=uuid4)
 
 
-async def fetch(client: httpx.AsyncClient, url: str, limits: Limits | None = None) -> Attempt:
+async def fetch(
+    client: httpx.AsyncClient,
+    url: str,
+    limits: Limits | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> Attempt:
     limits = limits or Limits()
     started_at = datetime.now(UTC)
     try:
         async with asyncio.timeout(limits.deadline_seconds):
-            async with client.stream("GET", url, timeout=limits.timeout_seconds) as response:
+            async with client.stream(
+                "GET", url, timeout=limits.timeout_seconds, headers=headers
+            ) as response:
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
                     body += chunk

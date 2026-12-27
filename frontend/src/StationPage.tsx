@@ -1,20 +1,12 @@
 import type { History, Latest, StationLatest } from "./api";
 import { historyUrl, stationUrl } from "./api";
 import { Chart } from "./Chart";
-import { altitudeText, timeText, windFrom } from "./format";
+import { heightText, listText, timeText, windFrom } from "./format";
 import { current, unusable } from "./freshness";
 import { useLive } from "./live";
+import { DIRECTIONS, MEASUREMENTS, networkOf } from "./networks";
 import { Notice, Source } from "./Notice";
 import { Value } from "./Value";
-
-const SENSORS: [string, string][] = [
-  ["TEMP", "Léghőmérséklet"],
-  ["HUM", "Páratartalom"],
-  ["RAIN", "Eső"],
-  ["WSP", "Szél"],
-  ["WDR", "Szélirány"],
-  ["RAD", "Napsugárzás"],
-];
 
 interface Link {
   href: string;
@@ -46,8 +38,12 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
         <h1>{station?.name ?? "Állomás"}</h1>
         {station && (
           <p>
-            {altitudeText(station.altitude_m)} m, {station.municipality}, Cabildo-állomás (
-            {station.source_name}), {station.installed_on.slice(0, 4)} óta
+            {listText(
+              heightText(station.altitude_m),
+              station.municipality,
+              `${networkOf(station).station} (${station.source_name})`,
+              station.installed_on && `${station.installed_on.slice(0, 4)} óta`,
+            )}
           </p>
         )}
         {temperature && <Big latest={temperature} now={now} />}
@@ -58,10 +54,12 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
           Ennek az állomásnak az órája nem igazolt, ezért nem mutatunk tőle mérést.
         </p>
       )}
-      {stream !== undefined && <Day key={stream} station={id} stream={stream} />}
+      {stream !== undefined && (
+        <Day key={stream} station={id} stream={stream} every={station?.every_minutes ?? 10} />
+      )}
       {data && station?.clock_proven && (
         <dl className="sensors">
-          {SENSORS.filter(([alias]) => station.sensors.includes(alias))
+          {MEASUREMENTS.filter(([alias]) => station.sensors.includes(alias))
             .filter(([alias]) => alias !== "TEMP" || !temperature)
             .map(([alias, label]) => (
               <Sensor
@@ -76,7 +74,10 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
       {measurements.some((m) => m.measurement === "RAIN") && (
         <p className="source">Az eső a műszer egyetlen, adott időpontú értéke, nem napi összeg.</p>
       )}
-      <Source />
+      {station && networkOf(station).meaning && (
+        <p className="source">{networkOf(station).meaning}</p>
+      )}
+      {station && <Source stations={[station]} />}
     </main>
   );
 }
@@ -122,7 +123,7 @@ function Big({ latest, now }: { latest: Latest; now: number | null }) {
   );
 }
 
-function Day({ station, stream }: { station: string; stream: number }) {
+function Day({ station, stream, every }: { station: string; stream: number; every: number }) {
   const live = useLive<History>(historyUrl(station, stream));
   if (live.data === null)
     return live.failed || live.unknown ? (
@@ -130,7 +131,7 @@ function Day({ station, stream }: { station: string; stream: number }) {
     ) : null;
   return (
     <>
-      <Chart history={live.data} now={live.now} />
+      <Chart history={live.data} now={live.now} every={every} />
       {live.failed && (
         <p className="source">
           A grafikon {timeText(Date.parse(live.data.as_of), live.now ?? Date.parse(live.data.as_of))}
@@ -169,7 +170,7 @@ function Sensor({
       {shown.kind === "value" ? (
         <dd>
           <Value text={shown.text} unit={shown.unit} />
-          {latest.measurement === "WDR" && <Arrow text={shown.text} />}
+          {DIRECTIONS.includes(latest.measurement) && <Arrow text={shown.text} />}
         </dd>
       ) : (
         <dd className="absent">{shown.reason}</dd>

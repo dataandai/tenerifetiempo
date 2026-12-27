@@ -78,13 +78,13 @@ def store(connection: Connection, messages: Sequence[Message]) -> None:
             source = contract.expected(adapter, job.work, job.body, receipt_id, job.received_at)
         except ResponseError:
             source = []  # no row can be right
-        key = adapter.stream_key(job.work)
         for message, result in claimed:
             try:
                 row = contract.confirm(adapter, result, source)
             except BadMessage as error:
                 _reject(connection, message, str(error))
                 continue
+            key = contract.stream_of(adapter, source[result.position])
             streams.setdefault(key, []).append((row, result.route))
             touched.add(receipt_id)
     for key, found in streams.items():

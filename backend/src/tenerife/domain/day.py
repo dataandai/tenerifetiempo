@@ -48,13 +48,14 @@ def summarise(
     end: datetime,
     as_of: datetime,
     step: timedelta,
+    delay: timedelta = FRESH,
 ) -> Summary:
     """``points`` in time order, inside [start, end), none later than ``as_of``.
 
-    A measurement is expected at every whole ``step`` of the clock. The last half hour
-    is not called missing yet, unless something later has already arrived.
+    A measurement is expected at every whole ``step`` of the clock. What is
+    younger than ``delay`` is not called missing yet, unless something later has arrived.
     """
-    due = as_of - FRESH
+    due = as_of - delay
     known = [point.observed_at for point in points] + [at for at in empty if at <= as_of]
     until = min(max([due, *known]), end - timedelta.resolution)
     first = start + (EPOCH - start) % step

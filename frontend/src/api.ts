@@ -21,15 +21,19 @@ export interface Latest extends Measured {
 
 export interface Station {
   station: string;
+  /** Missing in answers from before 2026-12-27: the Cabildo. */
+  provider?: string;
   name: string;
   source_name: string;
-  municipality: string;
-  altitude_m: string;
+  /** Null here and below: the source does not say. */
+  municipality: string | null;
+  altitude_m: string | null;
   latitude: string;
   longitude: string;
-  installed_on: string;
+  installed_on: string | null;
   sensors: string[];
   clock_proven: boolean;
+  every_minutes?: number;
 }
 
 export interface Today {

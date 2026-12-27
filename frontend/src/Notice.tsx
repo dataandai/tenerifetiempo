@@ -1,4 +1,6 @@
+import type { Station } from "./api";
 import type { Live } from "./live";
+import { networksOf } from "./networks";
 import { timeText } from "./format";
 
 /** Why the page may not show the present. Nothing if all is well. */
@@ -24,11 +26,18 @@ export function Notice({ live }: { live: Live<{ as_of: string }> }) {
   );
 }
 
-export function Source() {
+/** The sources of what this page shows. */
+export function Source({ stations }: { stations: Station[] }) {
   return (
     <p className="source">
-      Forrás: Cabildo de Tenerife, <span lang="es">datos.tenerife.es</span>, CC BY. A nyers értéket
-      a szolgáltató még nem ellenőrizte. Az idő kanári idő.
+      Forrás:{" "}
+      {networksOf(stations).map(({ source, site, terms }, n) => (
+        <span key={site}>
+          {n > 0 && "; "}
+          {source}, <span lang="es">{site}</span>, {terms}
+        </span>
+      ))}
+      . A nyers értéket a szolgáltató még nem ellenőrizte. Az idő kanári idő.
     </p>
   );
 }

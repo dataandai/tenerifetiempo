@@ -21,8 +21,10 @@ def deliver_next(connection: Connection) -> Recorded | str | None:
         except ResponseError as error:
             outbox.finish(connection, job.receipt_id, "unusable", ascii(str(error)))
             return "unusable"
-        readings = collect(contract.source_row(adapter, message) for message in source)
-        recorded = record(connection, adapter.stream_key(job.work), readings)
+        # Also one that has no row at all, so that the Cabildo tests can ask for its stream.
+        streams = contract.by_stream(adapter, source) or {adapter.stream_key(job.work): []}
+        for key, rows in streams.items():
+            recorded = record(connection, key, collect(rows))
         assert outbox.settle(connection, job.receipt_id)
         return recorded
 

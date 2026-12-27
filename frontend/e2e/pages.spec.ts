@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { AS_OF, history, station, valley } from "../tests/fixtures";
+import { AS_OF, history, izana, station, valley } from "../tests/fixtures";
 
 const outside: string[] = [];
 
@@ -70,6 +70,23 @@ test("valley: values, reasons, times and all three modes", async ({ page }) => {
     await check(page, `volgy-${name}`);
   }
   await expect(row("Aguamansa")).toContainText("hiányos nap");
+});
+
+test("a station of another network says whose it is and what it measures", async ({ page }) => {
+  await page.route("**/api/v1/stations/aemet-C430E/latest", (r) => r.fulfill({ json: izana() }));
+  await page.route("**/api/v1/stations/aemet-C430E/history?*", (r) => r.fulfill({ json: history() }));
+  await page.goto("/#/allomas/aemet-C430E");
+  await expect(page.getByRole("heading", { name: "Izaña" })).toBeVisible();
+  await expect(page.locator("header.station p")).toHaveText("2368,93 m, AEMET-állomás (IZAÑA)");
+  await expect(page.locator(".big")).toContainText("4,2");
+  await expect(page.locator(".chart h2")).toHaveText("Mai mérések, óránként");
+  const row = (label: string) => page.locator(".sensors > div").filter({ hasText: label });
+  await expect(row("Az óra legkisebb hőmérséklete")).toContainText("3,0");
+  await expect(row("Eső egy óra alatt")).toContainText("0,0");
+  await expect(row("Páratartalom")).toContainText("nincs betöltött mérés");
+  await expect(page.locator(".source").last()).toContainText("Forrás: © AEMET");
+  await expect(page.locator(".source").last()).not.toContainText("Cabildo");
+  await check(page, "allomas-aemet");
 });
 
 test("station: chart with a gap, read by keyboard", async ({ page }) => {

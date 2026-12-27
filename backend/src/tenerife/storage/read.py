@@ -8,7 +8,7 @@ from psycopg import Connection, IsolationLevel
 from psycopg.rows import class_row
 
 from tenerife.domain.day import Missing, Point, Summary, summarise
-from tenerife.domain.freshness import Freshness, freshness
+from tenerife.domain.freshness import FRESH, Freshness, freshness
 
 _ID = re.compile(r"([1-9][0-9]{0,17})-([0-9]{8}T[0-9]{6}Z)")
 
@@ -157,6 +157,7 @@ def history(
     window: tuple[datetime, datetime],
     as_of: datetime,
     step: timedelta,
+    delay: timedelta = FRESH,
 ) -> History | None:
     """None: this station has no such stream. Call it inside one transaction."""
     start, end = window
@@ -186,7 +187,7 @@ def history(
             [stream_id, start, start, end],
         )
     }
-    summary: Summary = summarise(points, empty, start, end, as_of, step)
+    summary: Summary = summarise(points, empty, start, end, as_of, step, delay)
 
     def measured(point: Point | None) -> Measured | None:
         if point is None:

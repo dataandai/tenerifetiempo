@@ -52,9 +52,9 @@ test("every station is on the island map once, groups only count", async ({ page
       texts: groups.map((g) => g.textContent!),
     };
   });
-  expect(alone + together).toBe(68);
+  expect(alone + together).toBe(105);
   expect(texts.every((t) => /^[0-9]+$/.test(t))).toBe(true);
-  await expect(card(page)).toContainText("68 állomás. Most 58 mutat hőmérsékletet.");
+  await expect(card(page)).toContainText("105 állomás. Most 90 mutat hőmérsékletet.");
 });
 
 test("a group opens into its members", async ({ page }) => {
@@ -73,6 +73,23 @@ test("T18: an empty place has no number, only the nearest instrument", async ({ 
   await expect(card(page)).toContainText(/\d+ m, \d\d:\d\d|az órája nem igazolt/);
   await expect(page.locator(".tapped")).toHaveCount(1);
   await check(page, "terkep-ures");
+});
+
+test("instruments side by side stay two lines, each with its own number", async ({ page }) => {
+  // The southern airport: AEMET and the airport's own report, some 15 metres apart.
+  const data = snapshot();
+  const both = ["aemet-C429I", "metar-GCTS"];
+  data.stations = data.stations.filter((s) => both.includes(s.station.station));
+  await page.unroute("**/api/v1/map/snapshot");
+  await page.route("**/api/v1/map/snapshot", (r) => r.fulfill({ json: data }));
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  const group = page.locator(".marker.group");
+  for (let n = 0; n < 3; n++) await group.click(); // as near as it gets
+  await expect(group).toHaveText("2");
+  const lines = card(page).getByRole("link");
+  await expect(lines.filter({ hasText: "METAR" })).toHaveCount(1);
+  await expect(lines.filter({ hasText: "Tenerife Sur" })).toHaveCount(1);
 });
 
 test("dragging moves the map and is not a tap", async ({ page }) => {

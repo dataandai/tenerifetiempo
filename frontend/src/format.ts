@@ -1,12 +1,17 @@
 /** Text for the reader. Values are only re-punctuated, times are Canary time. */
 
 const ZONE = "Atlantic/Canary";
-const UNITS: Record<string, string> = { "ºC": "°C", "deg.": "°" };
+const UNITS: Record<string, string> = { "ºC": "°C", "deg.": "°", Grd: "°" };
 
 export const valueText = (text: string) => text.replace(".", ",");
 export const unitText = (unit: string) => UNITS[unit] ?? unit;
 /** A height from the catalogue, "1075.0" -> "1075". */
 export const altitudeText = (metres: string) => valueText(metres.replace(/\.0+$/, ""));
+
+/** ", "-separated, without what is not known. */
+export const listText = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(", ");
+export const heightText = (metres: string | null) =>
+  metres === null ? null : `${altitudeText(metres)} m`;
 
 const clock = new Intl.DateTimeFormat("hu-HU", {
   timeZone: ZONE,

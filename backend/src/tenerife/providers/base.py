@@ -32,6 +32,9 @@ class SourceItem:
     locator: str  # with the receipt id it names this source row for ever
     time_text: object  # what stands where the time should be, None if nothing does
     content: object  # numbers as their exact text
+    # station, sensor, alias and unit, where one response has rows of several streams.
+    # None: the work of the response names them.
+    names: Mapping[str, str] | None = None
 
 
 class Adapter(Protocol):
@@ -42,7 +45,7 @@ class Adapter(Protocol):
     def version(self) -> str: ...
 
     def stream_key(self, work: Mapping[str, str]) -> StreamKey:
-        """What the response of this work measures."""
+        """The stream these names (station, sensor, alias, unit) belong to."""
 
     def split(self, work: Mapping[str, str], body: bytes) -> list[SourceItem]:
         """Every row in source order. ResponseError if this does not answer the work."""
@@ -50,4 +53,7 @@ class Adapter(Protocol):
     def read(
         self, event_id: str, content: object, work: Mapping[str, str], received_at: datetime
     ) -> Row:
-        """The meaning of one row: a fact, a missing value or a quarantined row."""
+        """The meaning of one row: a fact, a missing value or a quarantined row.
+
+        ``work`` holds the names of the row's own stream, nothing else.
+        """
