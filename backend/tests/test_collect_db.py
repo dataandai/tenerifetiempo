@@ -90,6 +90,9 @@ def test_a_reading_travels_from_the_response_to_the_ledger(db: Database) -> None
         source.answers[path()] = reply(200, GOOD)
         run(c, source)
         assert source.requests == ["/stations/7/sensors", path()]
+        assert one(
+            c, "SELECT requests, answers, last_attempt_at FROM queue.quota WHERE requests > 0"
+        ) == (2, 2, NOW + SPACING)
         # Before any parsing the exact bytes are already safe.
         assert one(c, "SELECT count(*) FROM ledger.source_row") == 0
         assert (

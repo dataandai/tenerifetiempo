@@ -231,9 +231,9 @@ def claim(connection: Connection, provider: str, now: datetime, spacing: timedel
         if row is None:
             return None
         connection.execute(
-            "UPDATE queue.quota SET next_at = %s, claims = claims + 1, pause_reason = NULL"
-            " WHERE provider = %s",
-            [now + spacing, provider],
+            "UPDATE queue.quota SET next_at = %s, claims = claims + 1, pause_reason = NULL,"
+            " requests = requests + 1, last_attempt_at = %s WHERE provider = %s",
+            [now + spacing, now, provider],
         )
         task_id, generation, attempts, kind, station, watch_id, start, end = row
         alias, sensor, unit = connection.execute(
