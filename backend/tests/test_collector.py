@@ -6,8 +6,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tenerife.ingestion.collector import judge, retry_after
+from tenerife.ingestion.collector import judge
 from tenerife.ingestion.http import Attempt
+from tenerife.ingestion.verdict import retry_after
 from tenerife.storage.tasks import DAY, MAX_ATTEMPTS, MAX_WINDOW_DAYS, Outcome, day_windows
 
 NOW = datetime(2026, 1, 15, 12, 21, tzinfo=UTC)

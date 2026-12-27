@@ -1,5 +1,6 @@
 """M4.5: one response that cannot be sent must not hold up the others."""
 
+import json
 from datetime import timedelta
 from uuid import UUID
 
@@ -9,6 +10,7 @@ from conftest import Database
 from psycopg import Connection
 from test_collect_db import NOW, WORK, one
 from test_integrity_db import day, status, store
+from test_providers import report
 
 from tenerife.ingestion.http import Attempt
 from tenerife.messaging import contract, relay
@@ -171,3 +173,19 @@ def test_a_late_delivery_in_the_same_stream_keeps_the_final_state(db: Database) 
                 ).fetchall()
             )
     assert results[0] == results[1] != []
+
+
+def test_a_flood_from_one_provider_does_not_hold_the_others_up(db: Database) -> None:
+    broker, turns = Broker(), list[str]()
+    with connect(db.app) as c:
+        flood = [receive(c, "7", minutes=n) for n in range(100)]
+        at = NOW + timedelta(hours=9)
+        late = Attempt("http://synthetic/m", at, at, 200, json.dumps([report({})]).encode())
+        save(c, "metar", late, {"adapter": "2"})
+        for _ in range(3):
+            relay_next(c, broker, turns)
+        assert is_sent(c, late.receipt_id)  # the newest of 101, sent as the second one
+        assert is_sent(c, flood[0]) and is_sent(c, flood[1])
+        while relay_next(c, broker, turns):
+            pass
+        assert one(c, "SELECT count(*) FROM queue.outbox WHERE sent_at IS NULL") == 0

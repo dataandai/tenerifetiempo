@@ -2,6 +2,9 @@
 
     python -m tenerife.messaging.sink
 
+Goes on by itself after Kafka or the database was away. A message that this program cannot
+handle is put aside (ledger.rejected_message), and its neighbours are stored.
+
 Needs TENERIFE_DATABASE_URL (app role) and TENERIFE_KAFKA (host:port).
 """
 
@@ -10,18 +13,21 @@ import os
 import sys
 import time
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from uuid import UUID
 
+import psycopg
 from confluent_kafka import Consumer, KafkaException, Message
 from psycopg import Connection
 
 from tenerife.domain.model import QuarantinedRow, Row, collect
 from tenerife.messaging import contract
 from tenerife.messaging.contract import RESULT_TOPIC, BadMessage, Result, read_result
-from tenerife.messaging.run import until_stopped
+from tenerife.messaging.run import until_stopped, with_database
 from tenerife.providers.base import ResponseError, UnknownAdapter
 from tenerife.providers.registry import adapter_for
-from tenerife.storage import outbox
+from tenerife.storage import outbox, pacing
+from tenerife.storage.heartbeat import beat
 from tenerife.storage.ledger import StreamKey, connect, record
 
 log = logging.getLogger("tenerife.sink")
@@ -29,6 +35,7 @@ log = logging.getLogger("tenerife.sink")
 GROUP = "tenerife-sink"
 BATCH = 500
 RECONNECT_SECONDS = 5.0
+BEAT_SECONDS = 15.0
 
 
 def consumer(servers: str, group: str = GROUP, topic: str = RESULT_TOPIC) -> Consumer:
@@ -104,6 +111,31 @@ def store(connection: Connection, messages: Sequence[Message]) -> None:
             log.info("receipt %s complete", receipt_id)
 
 
+def store_each(connection: Connection, messages: Sequence[Message]) -> None:
+    """As ``store``, but a message that breaks this program is put aside alone.
+
+    Trouble of the database itself is not the fault of a message and is raised.
+    """
+    try:
+        store(connection, messages)
+    except (psycopg.DataError, psycopg.IntegrityError) as error:
+        _divide(connection, messages, error)
+    except (psycopg.Error, KafkaException):
+        raise
+    except Exception as error:
+        _divide(connection, messages, error)
+
+
+def _divide(connection: Connection, messages: Sequence[Message], error: Exception) -> None:
+    if len(messages) == 1:
+        # Its response stays incomplete and visible. A repaired program gets it with resend.
+        _reject(connection, messages[0], f"internal: {type(error).__name__}")
+        return
+    half = len(messages) // 2
+    store_each(connection, messages[:half])
+    store_each(connection, messages[half:])
+
+
 def _reject(connection: Connection, message: Message, reason: str) -> None:
     log.error("results %s/%s rejected: %s", message.partition(), message.offset(), reason)
     connection.execute(
@@ -127,7 +159,7 @@ def step(connection: Connection, source: Consumer, wait_seconds: float = 1.0) ->
     received = source.consume(BATCH, wait_seconds)
     messages = [message for message in received if message.error() is None]
     if messages:
-        store(connection, messages)
+        store_each(connection, messages)
         source.commit(asynchronous=False)
     for message in received:
         if (error := message.error()) is not None:
@@ -138,9 +170,14 @@ def step(connection: Connection, source: Consumer, wait_seconds: float = 1.0) ->
 def run(
     connection: Connection, connect_kafka: Callable[[], Consumer], stopping: list[bool]
 ) -> None:
+    """A database error ends it: the batch is not acknowledged, and a new consumer gets it."""
+    started_at, beaten = datetime.now(UTC), 0.0
     source = connect_kafka()
     try:
         while not stopping:
+            if time.monotonic() - beaten > BEAT_SECONDS:
+                beat(connection, "sink", started_at, {})
+                beaten = time.monotonic()
             try:
                 step(connection, source)
             except KafkaException as error:
@@ -155,9 +192,16 @@ def run(
 
 
 def main() -> int:
-    servers = os.environ["TENERIFE_KAFKA"]
-    with connect(os.environ["TENERIFE_DATABASE_URL"]) as connection:
-        until_stopped(lambda stopping: run(connection, lambda: consumer(servers), stopping))
+    servers, url = os.environ["TENERIFE_KAFKA"], os.environ["TENERIFE_DATABASE_URL"]
+    with connect(url) as connection:
+        if not pacing.ready(connection):
+            print("the database is older than this program: migrate it first (docs/LOCAL.md)")
+            return 1
+    until_stopped(
+        lambda stopping: with_database(
+            lambda: connect(url), lambda c: run(c, lambda: consumer(servers), stopping), stopping
+        )
+    )
     return 0
 
 

@@ -5,6 +5,7 @@
     python -m tenerife.messaging.relay resend 60   # sent an hour ago, still incomplete
     python -m tenerife.messaging.relay release     # try parked responses again (all, or one id)
 
+The providers take turns, so a flood from one does not hold the others up.
 A response that Kafka or this program refuses waits on its own; the others go on.
 While Kafka itself is away, nothing is counted against any response.
 
@@ -15,23 +16,27 @@ import logging
 import os
 import sys
 import time
-from datetime import timedelta
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
+import psycopg
 from confluent_kafka import KafkaError, KafkaException, Message, Producer
 from psycopg import Connection
 
 from tenerife.messaging.contract import RAW_TOPIC, raw_messages
-from tenerife.messaging.run import until_stopped
+from tenerife.messaging.run import until_stopped, with_database
 from tenerife.providers.base import ResponseError, UnknownAdapter
 from tenerife.providers.registry import adapter_for
-from tenerife.storage import outbox
+from tenerife.storage import outbox, pacing
+from tenerife.storage.heartbeat import beat
 from tenerife.storage.ledger import connect
 
 log = logging.getLogger("tenerife.relay")
 
 IDLE_SECONDS = 1.0
+BEAT_SECONDS = 15.0
 STALE = timedelta(hours=1)
 ATTEMPTS = 8  # over about 20 minutes
 # These are about the message, whatever the state of the broker.
@@ -106,14 +111,21 @@ class KafkaSender:
         return topic.error is None and bool(leaders) and min(leaders) >= 0
 
 
-def relay_next(connection: Connection, sender: Sender) -> str | None:
+def relay_next(
+    connection: Connection, sender: Sender, turns: list[str] | None = None
+) -> str | None:
     """Send the oldest response that is due. No transaction is open while Kafka works.
 
+    ``turns``: the providers in the order of their last turn, kept here between two calls.
     KafkaException: Kafka is away. Nothing changed, the same response is next.
     """
-    job = outbox.next_unsent(connection)
+    turns = [] if turns is None else turns
+    job = outbox.next_unsent(connection, turns)
     if job is None:
         return None
+    if job.provider in turns:
+        turns.remove(job.provider)
+    turns.append(job.provider)
     try:
         adapter = adapter_for(job.provider, job.work)
         messages = list(raw_messages(adapter, job.work, job.body, job.receipt_id, job.received_at))
@@ -146,9 +158,14 @@ def _postpone(connection: Connection, receipt_id: UUID, error: str, limit: int |
 
 
 def run(connection: Connection, sender: Sender, stopping: list[bool]) -> None:
+    turns: list[str] = []
+    started_at, beaten = datetime.now(UTC), 0.0
     while not stopping:
+        if time.monotonic() - beaten > BEAT_SECONDS:
+            beat(connection, "relay", started_at, {})
+            beaten = time.monotonic()
         try:
-            sent = relay_next(connection, sender)
+            sent = relay_next(connection, sender, turns)
         except KafkaException as error:
             log.warning("not acknowledged, will repeat: %s", error)
             time.sleep(5)
@@ -159,19 +176,46 @@ def run(connection: Connection, sender: Sender, stopping: list[bool]) -> None:
             log.info("%s", sent)
 
 
+class OnlyOne(psycopg.OperationalError):
+    """The lock is held. Perhaps by our own lost session, which the server ends soon."""
+
+
+def take_lock(connection: Connection) -> None:
+    # Held by the session, so a killed relay frees it.
+    row = connection.execute("SELECT pg_try_advisory_lock(hashtext('tenerife.relay'))").fetchone()
+    if row != (True,):
+        raise OnlyOne
+
+
+def _locked(work: Callable[[Connection], None]) -> Callable[[Connection], None]:
+    def with_lock(connection: Connection) -> None:
+        take_lock(connection)
+        work(connection)
+
+    return with_lock
+
+
 def main() -> int:
-    with connect(os.environ["TENERIFE_DATABASE_URL"]) as connection:
+    url = os.environ["TENERIFE_DATABASE_URL"]
+    if sys.argv[1:] == ["run"]:
+        with connect(url) as connection:
+            if not pacing.ready(connection):
+                print("the database is older than this program: migrate it first (docs/LOCAL.md)")
+                return 1
+            try:
+                take_lock(connection)
+            except OnlyOne:
+                print("another relay is running")
+                return 1
+        sender = KafkaSender(os.environ["TENERIFE_KAFKA"])
+        until_stopped(
+            lambda stopping: with_database(
+                lambda: connect(url), _locked(lambda c: run(c, sender, stopping)), stopping
+            )
+        )
+        return 0
+    with connect(url) as connection:
         match sys.argv[1:]:
-            case ["run"]:
-                # Held by the session, so a killed relay frees it.
-                row = connection.execute(
-                    "SELECT pg_try_advisory_lock(hashtext('tenerife.relay'))"
-                ).fetchone()
-                if row != (True,):
-                    print("another relay is running")
-                    return 1
-                sender = KafkaSender(os.environ["TENERIFE_KAFKA"])
-                until_stopped(lambda stopping: run(connection, sender, stopping))
             case ["status"]:
                 now = outbox.unfinished(connection)
                 print(

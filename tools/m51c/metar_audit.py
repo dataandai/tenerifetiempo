@@ -1,6 +1,6 @@
 """Every stored METAR response, read again with version 2. Only reads.
 
-    TENERIFE_DATABASE_URL=... python tools/m51c/metar_audit.py
+TENERIFE_DATABASE_URL=... python tools/m51c/metar_audit.py
 """
 
 import os
@@ -24,7 +24,9 @@ with connect(os.environ["TENERIFE_DATABASE_URL"]) as c:
         found["other rows than version 1"] += len(second) != len(first)
         for message in second:
             row = source_row(metar.V2, message)
-            reports.add(message["event_id"] and message["observation_date"], )
+            reports.add(
+                message["event_id"] and message["observation_date"],
+            )
             if isinstance(row, QuarantinedRow):
                 found[row.code] += 1
                 print(row)

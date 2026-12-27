@@ -73,8 +73,10 @@ def slow_aemet_holds_metar(db):
         chosen = group("aemet", "metar")
         chosen.sort(key=lambda s: s.provider != "aemet")
         asyncio.run(run_for(c, handler, chosen, 12))
-    print(f"A1 AEMET answers in 6 s. METAR, due at 0 s, was first asked at"
-          f" {asked.get('aviationweather.gov', float('nan')):.1f} s")
+    print(
+        f"A1 AEMET answers in 6 s. METAR, due at 0 s, was first asked at"
+        f" {asked.get('aviationweather.gov', float('nan')):.1f} s"
+    )
 
 
 def lock_stops_the_loop(db):
@@ -130,15 +132,19 @@ def restart_forgets_retry_after(db):
         chosen = group("metar")  # a new process, five minutes later
         sources.resume(c, chosen)
         asyncio.run(once(c, chosen, now + timedelta(minutes=5)))
-    print(f"A3 429 with Retry-After 1800: planned wait {kept.total_seconds():.0f} s."
-          f" After a restart at 5 minutes: {len(hits)} requests in all, 1 would be right")
+    print(
+        f"A3 429 with Retry-After 1800: planned wait {kept.total_seconds():.0f} s."
+        f" After a restart at 5 minutes: {len(hits)} requests in all, 1 would be right"
+    )
 
 
 def one_lock_for_all(db):
     with connect(db.app) as one, connect(db.app) as two:
         query = "SELECT pg_try_advisory_lock(hashtext('tenerife.sources'))"
-        print(f"A4 the lock has one name for all providers: aemet {one.execute(query).fetchone()},"
-              f" metar in another process {two.execute(query).fetchone()}")
+        print(
+            f"A4 the lock has one name for all providers: aemet {one.execute(query).fetchone()},"
+            f" metar in another process {two.execute(query).fetchone()}"
+        )
 
 
 def lost_database_ends_everyone(db):
@@ -156,8 +162,10 @@ def lost_database_ends_everyone(db):
 
     c = connect(db.app)
     result = asyncio.run(run_for(c, handler, group("aemet", "metar"), 8))
-    print(f"A5 the database connection broke once: the loop of all providers ended with"
-          f" {type(result).__name__}")
+    print(
+        f"A5 the database connection broke once: the loop of all providers ended with"
+        f" {type(result).__name__}"
+    )
 
 
 def program_fault_ends_everyone(db):
@@ -169,8 +177,10 @@ def program_fault_ends_everyone(db):
     with connect(db.app) as c:
         result = asyncio.run(run_for(c, handler, group("metar", "air"), 8))
         kept = c.execute("SELECT count(*) FROM ledger.receipt").fetchone()[0]
-    print(f"A6 a deeply nested body from METAR: the loop of all providers ended with"
-          f" {type(result).__name__}, responses kept: {kept}")
+    print(
+        f"A6 a deeply nested body from METAR: the loop of all providers ended with"
+        f" {type(result).__name__}, responses kept: {kept}"
+    )
 
 
 def metar_contradiction():

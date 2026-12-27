@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -20,9 +21,9 @@ from test_schedule_db import Clock
 
 from tenerife.api import create_app
 from tenerife.ingestion.http import Attempt
-from tenerife.ingestion.sources import Source, resume, sources, step
+from tenerife.ingestion.sources import Source, ask, prepare, sources, store
 from tenerife.providers import aemet, air, metar
-from tenerife.storage import read
+from tenerife.storage import pacing, read
 from tenerife.storage.ledger import connect
 from tenerife.storage.receipts import save
 from tenerife.storage.verify import verify
@@ -53,14 +54,47 @@ def only(provider: str, station: str | None = None) -> list[Source]:
     return [s for s in sources([provider]) if station in (None, s.work.get("station"))]
 
 
-def take(
-    c: Connection, group: list[Source], handler: Handler, now: datetime = NOW, count: int = 1
-) -> list[bool]:
-    async def work() -> list[bool]:
+def take(c: Connection, group: list[Source], handler: Handler) -> int:
+    """Ask everything that is due now, one after the other. How many questions that were."""
+    provider = group[0].provider
+    prepare(c, provider, group)
+    known = {source.url: source for source in group}
+
+    async def work() -> int:
+        count = 0
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            return [await step(c, client, group, KEY, lambda: now) for _ in range(count)]
+            while claim := pacing.claim(c, provider, uuid4(), list(known)):
+                source, question = known[claim.resource_key], uuid4()
+
+                async def slot(question: UUID = question) -> None:
+                    assert pacing.take_slot(c, provider, question, timedelta(0)).granted
+
+                store(c, source, claim, await ask(client, source, KEY, slot))
+                count += 1
+        return count
 
     return asyncio.run(work())
+
+
+def later(c: Connection, time: timedelta) -> None:
+    """Time passes: everything that was planned comes nearer."""
+    c.execute("UPDATE queue.resource SET next_due_at = next_due_at - %s", [time])
+    c.execute(
+        "UPDATE queue.quota SET next_at = next_at - %(t)s, blocked_until = blocked_until - %(t)s",
+        {"t": time},
+    )
+
+
+def wait(c: Connection, provider: str) -> float:
+    """Minutes until the next question to a provider."""
+    return float(
+        one(
+            c,
+            "SELECT extract(epoch FROM greatest(min(next_due_at), max(blocked_until))"
+            f" - clock_timestamp()) / 60 FROM queue.resource JOIN queue.quota USING (provider)"
+            f" WHERE provider = '{provider}'",
+        )
+    )
 
 
 def test_the_key_and_the_signed_address_stay_out_of_everything(
@@ -114,43 +148,56 @@ def test_a_bad_link_is_not_followed_and_its_body_not_kept(
         assert one(c, "SELECT count(*) FROM queue.outbox") == 0
 
 
-def test_a_refused_key_stops_the_whole_provider_for_an_hour(db: Database) -> None:
-    group = only("aemet") + only("metar")
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_key_stops_its_own_provider_for_an_hour(db: Database, status: int) -> None:
     with connect(db.app) as c:
-        take(c, group[:17], lambda _: httpx.Response(401))
-        assert {s.due for s in group[:17]} == {NOW + timedelta(hours=1)}
-        assert group[17].due < NOW
-        assert take(c, group[:17], ok, NOW + timedelta(minutes=59)) == [False]
+        assert take(c, only("aemet"), lambda _: httpx.Response(status)) == 1
+        assert 59 < wait(c, "aemet") <= 60
+        later(c, timedelta(minutes=59))
+        assert take(c, only("aemet"), ok) == 0
+        body = json.dumps([report({})]).encode()
+        assert take(c, only("metar"), lambda _: httpx.Response(200, content=body)) == 1
+        later(c, timedelta(minutes=1))
+        assert take(c, only("aemet"), ok) == 17
 
 
 def test_a_busy_server_decides_when_to_ask_again(db: Database) -> None:
-    group = only("aemet")
-    busy = httpx.Response(429, headers={"Retry-After": "600"})
+    busy = httpx.Response(429, headers={"Retry-After": "1800"})
     with connect(db.app) as c:
-        take(c, group, lambda _: busy)
-        assert min(s.due for s in group) == NOW + timedelta(minutes=10)
+        assert take(c, only("aemet"), lambda _: busy) == 1
+        later(c, timedelta(minutes=5))
+        # ``only`` and ``prepare`` anew: all that a restarted program has.
+        assert take(c, only("aemet"), ok) == 0
+        assert 24.9 < wait(c, "aemet") <= 25
+        later(c, timedelta(minutes=25))
+        assert take(c, only("aemet"), ok) == 17
 
 
 def test_the_pause_grows_and_ends_with_the_normal_rhythm(db: Database) -> None:
     group = only("metar")
-    waits, now = [], NOW
+    waits = []
     with connect(db.app) as c:
-        for _ in range(7):
-            take(c, group, lambda _: httpx.Response(500, text="no"), now)
-            waits.append(group[0].due - now)
-            now = group[0].due
-        assert waits[0] < timedelta(minutes=1.3)
-        assert waits[1] > waits[0] and max(waits) <= timedelta(minutes=12.5)
+        for _ in range(12):
+            assert take(c, group, lambda _: httpx.Response(500, text="no")) == 1
+            waits.append(wait(c, "metar"))
+            later(c, timedelta(minutes=waits[-1] + 0.01))
+        assert waits[0] < 1.3 and waits[1] > waits[0]
+        assert max(waits[:4]) <= 12.5  # its own address: never slower than the rhythm by much
+        assert 29 < max(waits) <= 30  # the circuit: half an hour at most
         assert one(c, "SELECT count(*) FROM queue.outbox") == 0
         body = json.dumps([report({})]).encode()
-        take(c, group, lambda _: httpx.Response(200, content=body), now)
-        assert (group[0].due, group[0].failures) == (now + timedelta(minutes=10), 0)
+        take(c, group, lambda _: httpx.Response(200, content=body))
+        assert 9.9 < wait(c, "metar") <= 10
+        assert one(c, "SELECT failures FROM queue.resource") == 0
+        assert one(c, "SELECT circuit FROM queue.quota") == "closed"
 
 
 def test_an_unusable_answer_is_kept_but_not_queued(db: Database) -> None:
     with connect(db.app) as c:
         take(c, group := only("metar"), lambda _: httpx.Response(200, text="[]"))
-        assert group[0].failures == 1
+        assert one(c, "SELECT failures FROM queue.resource") == 0  # an empty answer is right
+        assert 9.9 < wait(c, "metar") <= 10
+        assert group
         assert one(c, "SELECT body FROM ledger.raw_body") == b"[]"
         assert one(c, "SELECT count(*) FROM queue.outbox") == 0
 
@@ -158,17 +205,16 @@ def test_an_unusable_answer_is_kept_but_not_queued(db: Database) -> None:
 def test_every_answer_is_queued_and_a_restart_asks_nothing_twice(db: Database) -> None:
     with connect(db.app) as c:
         group = only("aemet", "C430E")
-        take(c, group, ok)
-        take(c, group, ok, NOW + timedelta(minutes=31))
-        # The same bytes twice, but two occurrences (ADR-004, ADR-006 is only a draft).
+        assert take(c, group, ok) == 1
+        later(c, timedelta(minutes=31))
+        assert take(c, group, ok) == 1
+        # The same bytes twice, but two occurrences (ADR-004).
         assert one(c, "SELECT count(*) FROM ledger.raw_body") == 1
         assert one(c, "SELECT count(*) FROM queue.outbox") == 2
-        last = one(c, "SELECT max(started_at) FROM ledger.receipt")
-        again = only("aemet", "C430E")
-        resume(c, again)
-        assert again[0].due == last + timedelta(minutes=30)
-        assert take(c, again, ok, again[0].due - timedelta(seconds=1)) == [False]
-        assert take(c, again, ok, again[0].due) == [True]
+        # Also the first start of this version goes on from the last answer.
+        connect(db.owner).execute("DELETE FROM queue.resource")
+        assert take(c, only("aemet", "C430E"), ok) == 0
+        assert 29 < wait(c, "aemet") <= 30
 
 
 # --- to the reader ------------------------------------------------------------

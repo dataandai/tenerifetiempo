@@ -1,6 +1,7 @@
 """Life of a stored response: waiting -> sent -> delivered, or unusable."""
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import NamedTuple
@@ -35,12 +36,19 @@ _JOB = (
 )
 
 
-def next_unsent(connection: Connection) -> Job | None:
-    """The oldest one that is due. The order has no influence on any result."""
+def next_unsent(connection: Connection, turns: Sequence[str] = ()) -> Job | None:
+    """The oldest one that is due, of the provider whose last turn is longest ago.
+
+    ``turns``: the providers in the order of their last turn. The order has no influence on
+    any result, only on who waits for whom.
+    """
     row = connection.execute(
-        _JOB + " WHERE o.result IS NULL AND o.sent_at IS NULL"
-        " AND (o.next_try_at IS NULL OR o.next_try_at <= clock_timestamp())"
-        " ORDER BY o.position LIMIT 1"
+        _JOB + " WHERE o.receipt_id = (SELECT w.receipt_id FROM queue.outbox w"
+        " JOIN ledger.receipt USING (receipt_id)"
+        " WHERE w.result IS NULL AND w.sent_at IS NULL"
+        " AND (w.next_try_at IS NULL OR w.next_try_at <= clock_timestamp())"
+        " ORDER BY array_position(%s::text[], provider) NULLS FIRST, w.position LIMIT 1)",
+        [list(turns)],
     ).fetchone()
     return None if row is None else Job(*row)
 

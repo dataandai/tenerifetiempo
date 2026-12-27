@@ -83,6 +83,7 @@ def test_after_any_error_a_new_consumer_takes_over(
 
     monkeypatch.setattr(sink, "store", store)
     monkeypatch.setattr(sink, "RECONNECT_SECONDS", 0)
+    monkeypatch.setattr(sink, "beat", lambda *_: None)
     sink.run(None, lambda: next(opened), stopping)  # type: ignore[arg-type, return-value]
     assert broken.closed and good.closed
     assert good.log == ["commit"]

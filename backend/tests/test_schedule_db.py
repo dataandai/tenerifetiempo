@@ -382,7 +382,7 @@ def test_stop_finishes_the_request_in_progress_and_stores_it(
                 archive(clock)(request)
 
             source.default = answer
-            await asyncio.wait_for(collector.run(c, stop), 20)
+            await asyncio.wait_for(collector.run(lambda: connect(db.app), stop), 20)
 
         asyncio.run(go())
         assert len(source.requests) == 2
