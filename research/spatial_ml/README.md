@@ -35,10 +35,43 @@ uv run python -m spatial_ml capture --out work/captures
 - `--accept-raw`: a forrás által nem ellenőrzött értékeket is elfogadja. Alapból csak az ellenőrzötteket
 - `--open-test`: megnyitja a lezárt időszakot. Minden megnyitás bekerül az `opened-tests.jsonl` fájlba
 
+## Műhold és radar (M7)
+
+Egyszeri, kézi kérések. Nincs folyamatos gyűjtés, és semmi sem kerül az alkalmazásba. [Átadás](../../review/M7.1-RESPONSE.md) · [döntési javaslat](../../review/ADR-009.md) · termékek és jogok: [products.json](src/spatial_ml/rasters/products.json)
+
+```sh
+uv sync --extra rasters                   # a radarhoz --extra export is kell
+R="uv run python -m spatial_ml.rasters"
+
+# Hálózat nélkül, kitalált adattal
+$R world --out work/world
+$R compare --snapshot work/world/m6 --features work/world/features --out work/world/run
+$R replay --snapshot work/world/m6 --features work/world/features --run work/world/run
+$R trace --features work/world/features --run work/world/run --time 2030-01-01T06:00:00Z --place grid/0
+
+# Valódi források
+$R discover                               # méret, késés, hézag. Fájlt nem tölt le
+$R ingest --product eumetview-ir105 --time 2026-12-27T16:30:00Z
+$R ingest --product aemet-radar-ca        # AEMET_API_KEY, TENERIFE_DATABASE_URL
+$R ingest --product mtg-clm               # EUMETSAT_CONSUMER_KEY, EUMETSAT_CONSUMER_SECRET
+$R preview --out work/preview.html
+$R status
+
+# Valódi állomásadat mellé
+$R extract --snapshot work/real/back --max-age mtg-clm=30 --point racs/0,-16.6,28.3,900 --out work/features
+$R compare --snapshot work/real/back --features work/features --accept-raw --out work/compare
+```
+
+- A program a `.env` fájlt nem olvassa, a kulcsokat környezeti változóból veszi. A minta: [.env.example](../../.env.example)
+- Kilépési kód: 0 rendben, 1 blokkolt vagy elutasított termék, hibás tár vagy eltérő visszajátszás, 2 elutasított kérés
+- **Leállítás:** Ctrl+C bármikor. Utána `$R reconcile`: befejezi a félbemaradt bejegyzést, és megnevezi az árva, hiányzó vagy sérült fájlt. Nem töröl
+- **Visszaállítás:** a teljes `work/rasters` mappa másolata elég, futó program nélkül. Az eredeti nagy fájl nincs meg, csak az ellenőrzőösszege és a kivágat
+- **Megőrzés:** automatikus törlés nincs. Egy `extract` mappa a saját rácsait is tartalmazza, ezért a tár nélkül is visszajátszható
+
 ## Ellenőrzés
 
 ```sh
-uv run pytest -q                          # kb. 100 másodperc
+uv run pytest -q                          # kb. 2 perc
 uv run pytest -q -m db                    # előtte: docker compose -f compose.test.yaml up -d --wait
 uv run ruff check . && uv run mypy        # a mypyhoz is kell az export kiegészítés
 ```

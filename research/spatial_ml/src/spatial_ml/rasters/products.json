@@ -1,0 +1,231 @@
+{
+ "checked_on": "2026-12-27",
+ "note": "What is not a clear yes in rights is refused by the program.",
+ "rights": {
+  "eumetsat-core": {
+   "automated_access": "yes",
+   "local_retention": "yes",
+   "ml_use": "yes",
+   "derived_result": "yes",
+   "public_display": "yes",
+   "licence": "CC BY 4.0, Core data of the EUMETSAT Data Policy, Articles 4 to 6",
+   "attribution": "Contains modified EUMETSAT Meteosat data [year]",
+   "mandatory_delay": "none for Core data",
+   "source": "https://www-cdn.eumetsat.int/files/2026-01/45173%20-%20Data_Policy.pdf"
+  },
+  "eumetsat-hsaf": {
+   "automated_access": "yes",
+   "local_retention": "yes",
+   "ml_use": "yes",
+   "derived_result": "yes",
+   "public_display": "yes",
+   "licence": "free of charge, catalogue says NoConditions, derived product under the EUMETSAT Data Policy",
+   "attribution": "Copyright EUMETSAT [year], H SAF",
+   "mandatory_delay": "none",
+   "source": "https://www-cdn.eumetsat.int/files/2026-01/45173%20-%20Data_Policy.pdf and https://hsaf.meteoam.it/service/pdf/SAF_HSAF_PUM_H40B_1_3f.pdf"
+  },
+  "eumetsat-level1": {
+   "automated_access": "unknown",
+   "local_retention": "unknown",
+   "ml_use": "unknown",
+   "derived_result": "unknown",
+   "public_display": "unknown",
+   "licence": "NRTLicense, GeneralLicense: Recommended data when younger than one hour, may cost money",
+   "attribution": "as Core",
+   "mandatory_delay": "one hour without a licence",
+   "source": "https://www-cdn.eumetsat.int/files/2026-01/45173%20-%20Data_Policy.pdf"
+  },
+  "aemet": {
+   "automated_access": "yes",
+   "local_retention": "yes",
+   "ml_use": "unknown",
+   "derived_result": "unknown",
+   "public_display": "yes",
+   "licence": "AEMET legal notice: reuse with attribution. It does not speak of model training",
+   "attribution": "© AEMET",
+   "mandatory_delay": "none found",
+   "source": "https://www.aemet.es/es/nota_legal"
+  }
+ },
+ "sources": {
+  "eumetview": {
+   "spacing_seconds": 1.5,
+   "concurrency": 2,
+   "note": "the server says 20 requests, then delays",
+   "access": "open, no key",
+   "service": "WMS 1.1.1, https://view.eumetsat.int/geoserver/wms",
+   "quota": "20 requests by the rate header, 8 at once"
+  },
+  "eumetsat-search": {
+   "spacing_seconds": 2.0,
+   "concurrency": 1,
+   "note": "public metadata, no login",
+   "access": "open, no key",
+   "service": "search-products 1.0.0",
+   "quota": "not documented"
+  },
+  "eumetsat-store": {
+   "spacing_seconds": 2.0,
+   "concurrency": 1,
+   "note": "needs a free account",
+   "access": "blocked: free account and key missing",
+   "service": "download 1.0.0",
+   "quota": "not measured without a key"
+  },
+  "aemet": {
+   "spacing_seconds": 2.0,
+   "concurrency": 1,
+   "note": "the quota of the running collector, in its database",
+   "access": "key of the collector",
+   "service": "OpenData, /api/red/radar/regional/ca",
+   "quota": "40 connections a minute, shared with the stations"
+  }
+ },
+ "products": {
+  "eumetview-vis06": {
+   "source": "eumetview",
+   "provider": "eumetsat",
+   "layer": "mtg_fd:vis06_hrfi",
+   "use": "display_only",
+   "nominal": "scan_start",
+   "repeat_minutes": 10,
+   "rights": "eumetsat-core",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "why_not_model": "a coloured picture, not the physical value"
+  },
+  "eumetview-ir105": {
+   "source": "eumetview",
+   "provider": "eumetsat",
+   "layer": "mtg_fd:ir105_hrfi",
+   "use": "display_only",
+   "nominal": "scan_start",
+   "repeat_minutes": 10,
+   "rights": "eumetsat-core",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "why_not_model": "a coloured picture, not the physical value"
+  },
+  "eumetview-geocolour": {
+   "source": "eumetview",
+   "provider": "eumetsat",
+   "layer": "mtg_fd:rgb_geocolour",
+   "use": "display_only",
+   "nominal": "scan_start",
+   "repeat_minutes": 10,
+   "rights": "eumetsat-core",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "why_not_model": "a coloured picture, not the physical value"
+  },
+  "eumetview-h40b": {
+   "source": "eumetview",
+   "provider": "eumetsat",
+   "layer": "mtg_fd:h40b",
+   "use": "display_only",
+   "nominal": "scan_start",
+   "repeat_minutes": 10,
+   "rights": "eumetsat-hsaf",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "why_not_model": "a coloured picture, not the physical value"
+  },
+  "aemet-radar-ca": {
+   "source": "aemet",
+   "provider": "aemet",
+   "use": "display_only",
+   "path": "/api/red/radar/regional/ca",
+   "nominal": "drawn_in_picture",
+   "repeat_minutes": 10,
+   "why_not_model": "a picture of colour classes in dBZ, without projection, and no rain rate",
+   "rights": "aemet",
+   "coverage": "240 km circle, all of Tenerife inside"
+  },
+  "mtg-clm": {
+   "source": "eumetsat-store",
+   "provider": "eumetsat",
+   "collection": "EO:EUM:DAT:0678",
+   "use": "model_candidate",
+   "nominal": "scan_start",
+   "repeat_minutes": 10,
+   "reader": "clm",
+   "max_age_minutes": null,
+   "rights": "eumetsat-core",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "measured": {
+    "megabytes_per_file": 5.9,
+    "minutes_after_scan_end": "6.4 to 7.3"
+   }
+  },
+  "hsaf-h40b": {
+   "source": "eumetsat-store",
+   "provider": "eumetsat",
+   "collection": "EO:EUM:DAT:1086",
+   "use": "model_candidate",
+   "nominal": "unproven, taken as scan_start",
+   "repeat_minutes": 10,
+   "reader": "h40b",
+   "max_age_minutes": null,
+   "rights": "eumetsat-hsaf",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "measured": {
+    "megabytes_per_file": 3.9,
+    "minutes_after_scan_end": "16 to 25, after the nominal time"
+   }
+  },
+  "mtg-ctth": {
+   "source": "eumetsat-store",
+   "provider": "eumetsat",
+   "collection": "EO:EUM:DAT:0681",
+   "use": "later",
+   "nominal": "scan_start",
+   "repeat_minutes": 10,
+   "rights": "eumetsat-core",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "measured": {
+    "megabytes_per_file": 83,
+    "minutes_after_scan_end": "8 to 10"
+   }
+  },
+  "mtg-ct": {
+   "source": "eumetsat-store",
+   "provider": "eumetsat",
+   "collection": "EO:EUM:DAT:0680",
+   "use": "later",
+   "nominal": "scan_start",
+   "repeat_minutes": 10,
+   "rights": "eumetsat-core",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "measured": {
+    "megabytes_per_file": 19.7,
+    "minutes_after_scan_end": "about 7"
+   }
+  },
+  "hsaf-h42b": {
+   "source": "eumetsat-store",
+   "provider": "eumetsat",
+   "collection": "EO:EUM:DAT:1087",
+   "use": "not_independent",
+   "nominal": "accumulation_end",
+   "repeat_minutes": 60,
+   "why_not_model": "the catalogue says it is forced to match rain gauges on the ground",
+   "rights": "eumetsat-hsaf",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "measured": {
+    "megabytes_per_file": 6,
+    "minutes_after_scan_end": null
+   }
+  },
+  "fci-l1c-hrfi": {
+   "source": "eumetsat-store",
+   "provider": "eumetsat",
+   "collection": "EO:EUM:DAT:0665",
+   "use": "too_large",
+   "nominal": "scan_start",
+   "repeat_minutes": 10,
+   "why_not_model": "about 880 MB every ten minutes, and level 1 younger than an hour needs a licence",
+   "rights": "eumetsat-level1",
+   "coverage": "full disc of Meteosat at 0 degrees, cut to -17.4,27.7,-15.9,28.9",
+   "measured": {
+    "megabytes_per_file": 880,
+    "minutes_after_scan_end": "about 4.5"
+   }
+  }
+ }
+}

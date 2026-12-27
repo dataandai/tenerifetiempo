@@ -3,7 +3,7 @@
 import hashlib
 import math
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 
 from .config import Config
-from .models import MODELS, Fit, Training, fit_trend
+from .models import MODELS, Estimate, Fit, Training, fit_trend
 from .sites import Place, places
 from .snapshot import Row, Snapshot, moment
 
@@ -121,7 +121,10 @@ def training_sha(sites: Sequence[str]) -> str:
 
 
 def predict(
-    found: Iterable[Moment], config: Config, models: Sequence[str] = tuple(MODELS)
+    found: Iterable[Moment],
+    config: Config,
+    models: Sequence[str] = tuple(MODELS),
+    table: Mapping[str, Callable[..., Estimate]] = MODELS,
 ) -> list[Prediction]:
     result = []
     for at in found:
@@ -134,7 +137,7 @@ def predict(
                 heights = training.xyz[:, 2]
                 beyond = not len(heights) or not heights.min() <= target[2] <= heights.max()
                 for name in models:
-                    estimate = MODELS[name](training, target, config)
+                    estimate = table[name](training, target, config)
                     result.append(
                         Prediction(
                             t=at.t,
@@ -195,7 +198,9 @@ def errors_of(predictions: Sequence[Prediction]) -> dict[str, Any]:
         "coverage": len(errors) / len(predictions) if predictions else None,
         "sites": len({p.site for p in predictions if p.error is not None}),
         "times": len({p.t for p in predictions if p.error is not None}),
-        "no_estimate": dict(sorted(Counter(p.reason for p in predictions if p.reason).items())),
+        "no_estimate": dict(
+            sorted(Counter(p.reason for p in predictions if p.error is None).items())
+        ),
         "mae": None,
         "rmse": None,
         "bias": None,

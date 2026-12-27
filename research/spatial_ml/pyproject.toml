@@ -13,6 +13,8 @@ dependencies = [
 [project.optional-dependencies]
 # Only the read-only export needs the database and the station list of the backend.
 export = ["psycopg[binary]>=3.3", "tenerife"]
+# Satellite pictures and grids. The radar needs "export" as well: it shares the collector's quota.
+rasters = ["h5py>=3.12", "httpx>=0.28", "pillow>=11"]
 
 [dependency-groups]
 dev = ["hypothesis>=6.150", "mypy", "pytest", "ruff"]
@@ -37,7 +39,7 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "psutil.*"]
+module = ["scipy.*", "psutil.*", "h5py.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

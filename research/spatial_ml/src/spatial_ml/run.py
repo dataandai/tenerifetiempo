@@ -49,7 +49,7 @@ def git_state() -> dict[str, Any]:
         return done.stdout.decode().strip()
 
     changed = git("status", "--porcelain", "--", ".")
-    code = b"".join(p.read_bytes().replace(b"\r\n", b"\n") for p in sorted(here.glob("*.py")))
+    code = b"".join(p.read_bytes().replace(b"\r\n", b"\n") for p in sorted(here.rglob("*.py")))
     return {
         "sha": git("rev-parse", "HEAD"),
         "uncommitted_changes": None if changed is None else changed.splitlines(),

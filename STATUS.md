@@ -4,6 +4,7 @@
 |---|---|
 | Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész · M5.1b (AEMET, METAR, levegőminőség) kész és élőben fut, mindkettő külső ellenőrzésre vár · **M5.1c (aszinkron gyűjtés, ismétlésszűrés) kész, külső ellenőrzésre vár. A fejlesztői rendszeren kikapcsolt szűréssel fut** |
 | Kutatás, a terméktől elkülönítve | **M6.1** kész, külső ellenőrzésre vár: hőmérséklet becslése elrejtett állomásokra ([átadás](review/M6.1-RESPONSE.md), [ADR-008 javaslat](review/ADR-008.md)). Helyi ág, nincs pusholva |
+| Kutatás, a terméktől elkülönítve | **M7.0–M7.1** kész, külső ellenőrzésre vár: műhold- és radarképek helyi előnézetben, a számszerű út kitalált adaton lefutott ([átadás](review/M7.1-RESPONSE.md), [ADR-009 javaslat](review/ADR-009.md)). A valódi műholdadat EUMETSAT-kulcsra vár. Helyi ág, nincs pusholva |
 | Következő ellenőrzés | [M5.1c](review/M5.1c-RESPONSE.md), R1–R8 pontok. Még az [M5.1a](review/M5.1a-RESPONSE.md), [R1](review/R1.md) és [R2](review/R2.md) is függetlenül ellenőrizendő |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
