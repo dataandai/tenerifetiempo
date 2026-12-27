@@ -35,7 +35,7 @@
 
 **M5.0:** hat forrás működik valódi kéréssel, 54 új állomásjelölttel és 19 új paraméterrel. Az AEMET önmagában 50,6-ról 59,4%-ra emeli a 3 km-es lefedettséget. Bizonyított műszerazonosság nincs, öt pár valószínű. A szkriptek a `tools/discovery/` mappában vannak.
 
-**M5.1a:** a Cabildo értelmezése adapter mögött van ([ADR-005](review/ADR-005.md)). 2925 valódi válasz 600 747 üzenete bájtra azonos a régi kóddal, két izolált adatbázis Kafka–Flink-úton 0 eltérés. Ismeretlen szolgáltató vagy verzió félreteszi a választ. Nincs migráció. A futó fejlesztői rendszer az újraindításig a régi kódot használja.
+**M5.1a:** a Cabildo értelmezése adapter mögött van ([ADR-005](review/ADR-005.md)). 2925 valódi válasz 600 747 üzenete bájtra azonos a régi kóddal, két izolált adatbázis Kafka–Flink-úton 0 eltérés. Ismeretlen szolgáltató vagy verzió félreteszi a választ. Nincs migráció. A fejlesztői rendszer 2026-12-27 05:39 UTC óta élő gyűjtéssel az új kódot futtatja: az első percek 13 válasza hibátlanul lezárult, a `verify` 3160 válaszon 0 eltérést adott. Az egynapos élő próba még tart.
 
 **Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden élő lekérés két nap összes sorát tárolja bizonyítékként. Mért arányból kb. 815 MB/nap a PostgreSQL-ben, a Kafkában 7 nap alatt kb. 16 GB. A korábbi 320 MB/nap téves volt. Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
