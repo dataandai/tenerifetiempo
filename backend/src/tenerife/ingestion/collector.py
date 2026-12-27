@@ -22,6 +22,7 @@ from psycopg import Connection
 
 from tenerife.ingestion.http import Attempt, Limits, fetch
 from tenerife.providers import cabildo
+from tenerife.providers.base import ResponseError
 from tenerife.storage import tasks
 from tenerife.storage.ledger import connect
 from tenerife.storage.receipts import save
@@ -131,7 +132,7 @@ def _store(
                     if task.kind == "audit":
                         work["audit_from"] = f"{task.window_from}T00:00:00+00:00"
                         work["audit_to"] = f"{task.window_to}T00:00:00+00:00"
-            except cabildo.ResponseError as error:
+            except ResponseError as error:
                 unusable = f"unusable: {error}"[:500].encode("ascii", "backslashreplace").decode()
         save(connection, cabildo.PROVIDER, attempt, work)
         outcome = judge(attempt, unusable, task.attempts, now, jitter)

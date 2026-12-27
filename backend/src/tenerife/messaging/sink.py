@@ -19,7 +19,8 @@ from tenerife.domain.model import QuarantinedRow, Row, collect
 from tenerife.messaging import contract
 from tenerife.messaging.contract import RESULT_TOPIC, BadMessage, Result, read_result
 from tenerife.messaging.run import until_stopped
-from tenerife.providers.cabildo import ResponseError
+from tenerife.providers.base import ResponseError, UnknownAdapter
+from tenerife.providers.registry import adapter_for
 from tenerife.storage import outbox
 from tenerife.storage.ledger import StreamKey, connect, record
 
@@ -62,23 +63,29 @@ def store(connection: Connection, messages: Sequence[Message]) -> None:
     # One response at a time, split once per batch and not once per row.
     for receipt_id, claimed in claims.items():
         job = outbox.stored(connection, receipt_id)
-        source: list[dict[str, str | None]] = []
-        if job is not None:
-            try:
-                source = contract.expected(job.work, job.body, receipt_id, job.received_at)
-            except ResponseError:
-                pass  # no row can be right
-        for message, result in claimed:
-            if job is None:
-                # Without the original response the number could never be traced back.
+        if job is None:
+            # Without the original response the number could never be traced back.
+            for message, _ in claimed:
                 _reject(connection, message, f"unknown receipt {receipt_id}")
-                continue
+            continue
+        try:
+            adapter = adapter_for(job.provider, job.work)
+        except UnknownAdapter as error:
+            for message, _ in claimed:
+                _reject(connection, message, str(error))
+            continue
+        try:
+            source = contract.expected(adapter, job.work, job.body, receipt_id, job.received_at)
+        except ResponseError:
+            source = []  # no row can be right
+        key = adapter.stream_key(job.work)
+        for message, result in claimed:
             try:
-                row = contract.confirm(result, source)
+                row = contract.confirm(adapter, result, source)
             except BadMessage as error:
                 _reject(connection, message, str(error))
                 continue
-            streams.setdefault(contract.stream_key(job.work), []).append((row, result.route))
+            streams.setdefault(key, []).append((row, result.route))
             touched.add(receipt_id)
     for key, found in streams.items():
         recorded = record(

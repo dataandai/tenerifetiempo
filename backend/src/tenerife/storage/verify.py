@@ -17,7 +17,8 @@ from psycopg import Connection
 from psycopg.pq import TransactionStatus
 
 from tenerife.messaging import contract
-from tenerife.providers.cabildo import ResponseError
+from tenerife.providers.base import ResponseError, UnknownAdapter
+from tenerife.providers.registry import adapter_for
 
 from .ledger import connect, differences
 
@@ -34,23 +35,28 @@ def verify(connection: Connection, summary: Counter[str]) -> Iterator[Finding]:
         with connection.cursor("responses") as responses:
             responses.itersize = 20  # bodies: only a few in memory at once
             responses.execute(
-                "SELECT o.receipt_id, o.payload, o.result, r.received_at, b.body"
+                "SELECT o.receipt_id, r.provider, o.payload, o.result, r.received_at, b.body"
                 " FROM queue.outbox o JOIN ledger.receipt r USING (receipt_id)"
                 " JOIN ledger.raw_body b ON b.sha256 = r.body_sha256 ORDER BY o.position"
             )
-            for receipt_id, work, result, received_at, body in responses:
+            for receipt_id, provider, work, result, received_at, body in responses:
                 summary[f"responses {result or 'pending'}"] += 1
                 receipt = str(receipt_id)
                 try:
-                    source = contract.expected(work, body, receipt_id, received_at)
+                    adapter = adapter_for(provider, work)
+                    source = contract.expected(adapter, work, body, receipt_id, received_at)
+                except UnknownAdapter as error:
+                    # Whatever its state: nobody here can say that it is right.
+                    yield {"receipt": receipt, "problem": f"cannot be checked: {error}"}
+                    continue
                 except ResponseError as error:
                     if result == "delivered":
                         yield {"receipt": receipt, "problem": f"delivered, unreadable: {error!a}"}
                     continue
                 if result == "unusable":
                     yield {"receipt": receipt, "problem": "unusable, but it can be read"}
-                rows = [contract.source_row(message) for message in source]
-                wrong = differences(connection, contract.stream_key(work), rows)
+                rows = [contract.source_row(adapter, message) for message in source]
+                wrong = differences(connection, adapter.stream_key(work), rows)
                 absent = [event for event, what in wrong.items() if what == "not in the ledger"]
                 accounted += len(rows) - len(absent)
                 summary["rows checked"] += len(rows)

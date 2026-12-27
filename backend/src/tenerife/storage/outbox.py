@@ -10,7 +10,8 @@ from psycopg import Connection
 
 from tenerife.domain.model import collect
 from tenerife.messaging import contract
-from tenerife.providers.cabildo import ResponseError
+from tenerife.providers.base import ResponseError, UnknownAdapter
+from tenerife.providers.registry import adapter_for
 
 from . import audit
 from .ledger import differences, lock_stream
@@ -21,13 +22,14 @@ log = logging.getLogger("tenerife.outbox")
 @dataclass(frozen=True, slots=True)
 class Job:
     receipt_id: UUID
+    provider: str  # as the receipt says, together with the body
     work: dict[str, str]
     received_at: datetime
     body: bytes
 
 
 _JOB = (
-    "SELECT o.receipt_id, o.payload, r.received_at, b.body"
+    "SELECT o.receipt_id, r.provider, o.payload, r.received_at, b.body"
     " FROM queue.outbox o JOIN ledger.receipt r USING (receipt_id)"
     " JOIN ledger.raw_body b ON b.sha256 = r.body_sha256"
 )
@@ -102,7 +104,11 @@ def settle(connection: Connection, receipt_id: UUID) -> bool:
             return False
         job = Job(*row)
         try:
-            source = contract.expected(job.work, job.body, receipt_id, job.received_at)
+            adapter = adapter_for(job.provider, job.work)
+            source = contract.expected(adapter, job.work, job.body, receipt_id, job.received_at)
+        except UnknownAdapter as error:
+            log.error("receipt %s not closed: %s", receipt_id, error)
+            return False
         except ResponseError:
             return False  # the relay closes it as unusable
         found = connection.execute(
@@ -112,7 +118,8 @@ def settle(connection: Connection, receipt_id: UUID) -> bool:
         assert found is not None
         if found[0] < len(source):
             return False
-        key, rows = contract.stream_key(job.work), [contract.source_row(m) for m in source]
+        key = adapter.stream_key(job.work)
+        rows = [contract.source_row(adapter, message) for message in source]
         if wrong := differences(connection, key, rows):
             log.error("receipt %s not closed, the ledger differs: %s", receipt_id, wrong)
             return False

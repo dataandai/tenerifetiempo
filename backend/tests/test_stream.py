@@ -42,6 +42,7 @@ from tenerife.ingestion.http import Attempt
 from tenerife.messaging import relay, sink
 from tenerife.messaging.contract import parse, raw_messages
 from tenerife.messaging.relay import KafkaSender, relay_next
+from tenerife.providers.cabildo import V1
 from tenerife.storage import outbox, replay
 from tenerife.storage.ledger import _content, connect
 from tenerife.storage.rebuild import rebuild
@@ -139,7 +140,7 @@ def test_the_real_way_gives_the_same_ledger_as_the_direct_one(
     # The same receipts again, without Kafka.
     direct: list[tuple[str, str]] = []
     for work, received_at, stored, receipt_id in jobs:
-        parsed = parse(work, stored, receipt_id, received_at)
+        parsed = parse(V1, work, stored, receipt_id, received_at)
         every: list[Row] = [*parsed.rows, *parsed.missing, *parsed.quarantined]
         direct += [(row.event_id, _content(row)) for row in every]
     assert sorted(direct) == [(event_id, text) for event_id, _, text in rows]
@@ -162,7 +163,7 @@ def test_garbage_in_the_topic_is_kept_as_rejected_and_stops_nothing(
 ) -> None:
     with connect(db.app) as c:
         receipt_id, work = receive(c, body({n: str(n) for n in range(3)}))
-        (key, good), *_ = raw_messages(work, body({0: "1"}), uuid4(), RECEIVED)
+        (key, good), *_ = raw_messages(V1, work, body({0: "1"}), uuid4(), RECEIVED)
         no_field = json.loads(good)
         del no_field["unit"]
         other = json.loads(good) | {"schema": "2"}
@@ -195,7 +196,7 @@ def test_a_row_whose_response_is_not_stored_here_is_rejected(
     stranger = uuid4()
     with connect(db.app) as c:
         receive(c, body({0: "1.0"}))
-        sender.send(list(raw_messages(work, body({1: "9.9"}), stranger, RECEIVED)))
+        sender.send(list(raw_messages(V1, work, body({1: "9.9"}), stranger, RECEIVED)))
         send_all(c, sender)
         drain(c, source)
         settle_down(c, source)
@@ -241,7 +242,7 @@ def test_the_same_event_with_other_content_is_an_incident(
         receipt_id, work = receive(c, body({0: "22.6"}))
         send_all(c, sender)
         drain(c, source)
-        sender.send(list(raw_messages(work, body({0: "99.9"}), receipt_id, RECEIVED)))
+        sender.send(list(raw_messages(V1, work, body({0: "99.9"}), receipt_id, RECEIVED)))
         wait(lambda: sink.step(c, source))
         assert one(c, "SELECT reason FROM ledger.rejected_message WHERE reason LIKE 'not what%'")
         assert [row[4] for row in shown(c)] == ["22.6"]
@@ -539,9 +540,9 @@ def test_only_the_stored_response_counts_after_the_real_way(
         receive(c, odd, "9")  # half a surrogate pair once stopped the relay
         short = [
             (key, json.dumps(json.loads(value) | {"rows": "100"}).encode())
-            for key, value in raw_messages(work, content, receipt_id, RECEIVED)
+            for key, value in raw_messages(V1, work, content, receipt_id, RECEIVED)
         ][:100]
-        false = list(raw_messages(work, body({0: "26.60"}), receipt_id, RECEIVED))
+        false = list(raw_messages(V1, work, body({0: "26.60"}), receipt_id, RECEIVED))
         sender.send(short + false)
         settle_down(c, source)
         assert shown(c) == []

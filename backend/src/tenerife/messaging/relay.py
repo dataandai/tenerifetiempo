@@ -24,7 +24,8 @@ from psycopg import Connection
 
 from tenerife.messaging.contract import RAW_TOPIC, raw_messages
 from tenerife.messaging.run import until_stopped
-from tenerife.providers.cabildo import ResponseError
+from tenerife.providers.base import ResponseError, UnknownAdapter
+from tenerife.providers.registry import adapter_for
 from tenerife.storage import outbox
 from tenerife.storage.ledger import connect
 
@@ -114,10 +115,13 @@ def relay_next(connection: Connection, sender: Sender) -> str | None:
     if job is None:
         return None
     try:
-        messages = list(raw_messages(job.work, job.body, job.receipt_id, job.received_at))
+        adapter = adapter_for(job.provider, job.work)
+        messages = list(raw_messages(adapter, job.work, job.body, job.receipt_id, job.received_at))
     except ResponseError as error:
         outbox.finish(connection, job.receipt_id, "unusable", ascii(str(error)))
         return f"{job.receipt_id} unusable"
+    except UnknownAdapter as error:  # repeating does not help, a newer program and release do
+        return _postpone(connection, job.receipt_id, str(error), 1)
     except Exception as error:  # a fault of this program, for this content only
         return _postpone(connection, job.receipt_id, repr(error), ATTEMPTS)
     try:

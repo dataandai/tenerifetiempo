@@ -10,6 +10,7 @@ from test_contract import flink
 from tenerife.ingestion.http import Attempt
 from tenerife.messaging import sink
 from tenerife.messaging.contract import RESULT_TOPIC, raw_messages
+from tenerife.providers.cabildo import V1
 from tenerife.storage import outbox
 from tenerife.storage.ledger import connect
 from tenerife.storage.receipts import save
@@ -38,7 +39,7 @@ def test_a_response_is_delivered_only_with_its_last_row(db: Database) -> None:
     attempt = Attempt("http://synthetic/x", NOW, NOW, 200, GOOD)
     messages = [
         Message(flink(value, n), n)
-        for n, (_, value) in enumerate(raw_messages(WORK, GOOD, attempt.receipt_id, NOW))
+        for n, (_, value) in enumerate(raw_messages(V1, WORK, GOOD, attempt.receipt_id, NOW))
     ]
     with connect(db.app) as c:
         save(c, "cabildo", attempt, WORK)

@@ -5,7 +5,8 @@ import pytest
 
 from tenerife.domain.decide import project
 from tenerife.domain.model import ParsedReadings
-from tenerife.providers.cabildo import ResponseError, find_sensor, parse_readings
+from tenerife.providers.base import ResponseError
+from tenerife.providers.cabildo import find_sensor, parse_readings
 
 BODY = (Path(__file__).parent / "fixtures" / "cabildo_mixed.synthetic.json").read_bytes()
 

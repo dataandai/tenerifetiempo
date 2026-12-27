@@ -4,7 +4,9 @@ The published OpenAPI schema does not match the real response. This follows the
 shape observed on 2026-12-25 (docs/discovery.md, section 2).
 """
 
-from datetime import date, datetime, timedelta, tzinfo
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 
 from tenerife.domain.model import (
@@ -18,10 +20,8 @@ from tenerife.domain.model import (
 )
 from tenerife.domain.reading import InvalidReading, loads_exact, select_reading
 from tenerife.domain.times import InvalidTime, parse_observed_at
-
-
-class ResponseError(Exception):
-    """The body as a whole is unusable, so its rows cannot be counted."""
+from tenerife.providers.base import ResponseError, SourceItem
+from tenerife.storage.ledger import StreamKey
 
 
 class UnknownSensor(ResponseError):
@@ -34,6 +34,8 @@ TIME_RULE = "cabildo-utc-v1"
 EVERY = timedelta(minutes=10)  # one measurement per sensor
 # Stations whose clock passed all three checks of timeproof.py on 2026-12-26
 # (docs/allomasok.md, review/ADR-002.md). Any other station is not collected.
+# Adding a proven station keeps the meaning of the others. Changing or removing one, or
+# adding one that already has stored rows, needs a new adapter version.
 PROVEN_UTC = frozenset(
     "1 2 5 7 9 10 11 12 13 54 55 56 58 61 62 63 64 65 66 67 68 69 70 71 73 74 75 76 77 78 80 81"
     " 82 83 85 86 87 88 90 92 93 94 96 97 98 101 102 103 105 106 181 190 194 201 207 210 211 212"
@@ -93,7 +95,11 @@ def parse_readings(
 
 def event_id(receipt_id: str, index: int) -> str:
     """Names one source row for ever: the response and the place in it."""
-    return f"{receipt_id}/readings.sensors[0].values[{index}]"
+    return f"{receipt_id}/{locator(index)}"
+
+
+def locator(index: int) -> str:
+    return f"readings.sensors[0].values[{index}]"
 
 
 def parse_row(
@@ -130,3 +136,44 @@ def split_rows(body: bytes, station_id: str, sensor_id: str) -> list[Any]:
     if not isinstance(values, list):
         raise ResponseError("values is not a list")
     return values
+
+
+@dataclass(frozen=True, slots=True)
+class CabildoV1:
+    """The reading rules in use since M1, behind the common interface."""
+
+    provider: str = PROVIDER
+    version: str = "1"
+
+    def stream_key(self, work: Mapping[str, str]) -> StreamKey:
+        return StreamKey(
+            provider=PROVIDER,
+            station=work["station"],
+            sensor=work["sensor"],
+            installation="unknown",
+            measurement=work["alias"],
+            statistic="unknown",
+            time_rule=TIME_RULE,
+        )
+
+    def split(self, work: Mapping[str, str], body: bytes) -> list[SourceItem]:
+        return [
+            SourceItem(
+                locator(index),
+                item.get("observation_date") if isinstance(item, dict) else None,
+                item,
+            )
+            for index, item in enumerate(split_rows(body, work["station"], work["sensor"]))
+        ]
+
+    def read(
+        self, event_id: str, content: object, work: Mapping[str, str], received_at: datetime
+    ) -> Row:
+        return parse_row(event_id, content, work["unit"], time_basis(work["station"]), received_at)
+
+
+V1 = CabildoV1()
+
+
+def time_basis(station: str) -> tzinfo | None:
+    return UTC if station in PROVEN_UTC else None

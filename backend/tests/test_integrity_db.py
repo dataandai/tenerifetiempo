@@ -24,8 +24,9 @@ from tenerife.api import create_app
 from tenerife.domain.model import MissingRow, collect
 from tenerife.ingestion.http import Attempt
 from tenerife.messaging import sink
-from tenerife.messaging.contract import raw_messages, source_row, stream_key
+from tenerife.messaging.contract import raw_messages, source_row
 from tenerife.messaging.relay import relay_next
+from tenerife.providers.cabildo import V1
 from tenerife.storage import outbox
 from tenerife.storage.ledger import connect, record
 from tenerife.storage.receipts import save
@@ -66,7 +67,7 @@ def sent(receipt: UUID, body: bytes, **changes: Any) -> list[bytes]:
     """The raw messages for ``body``, each with ``changes``, as if of ``receipt``."""
     return [
         json.dumps(json.loads(value) | changes, ensure_ascii=False).encode()
-        for _, value in raw_messages(WORK, body, receipt, NOW)
+        for _, value in raw_messages(V1, WORK, body, receipt, NOW)
     ]
 
 
@@ -308,8 +309,8 @@ def test_verify_finds_what_was_accepted_before_and_changes_nothing(db: Database)
             store(c, sent(receipt, body, received_at=at)[: 4 if receipt == good else 3])
         outbox.finish(c, short, "delivered", None)
         message = json.loads(sent(other, FALSE)[0])
-        record(c, stream_key(WORK), collect([source_row(message)]))
-        record(c, stream_key(WORK), collect([MissingRow("stranger", NOW)]))
+        record(c, V1.stream_key(WORK), collect([source_row(V1, message)]))
+        record(c, V1.stream_key(WORK), collect([MissingRow("stranger", NOW)]))
         summary: Counter[str] = Counter()
         found = list(verify(c, summary))
         assert [f["problem"] for f in found if f.get("receipt") == str(short)] == [

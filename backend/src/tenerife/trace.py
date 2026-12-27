@@ -16,6 +16,8 @@ from psycopg import Connection
 from tenerife.domain.decide import decide
 from tenerife.domain.model import Decision, DecisionState, Fact, FactStatus, ReportedValue
 from tenerife.messaging.contract import parse
+from tenerife.providers.base import UnknownAdapter
+from tenerife.providers.registry import adapter_for
 from tenerife.storage import read
 from tenerife.storage.ledger import connect
 
@@ -34,6 +36,7 @@ def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[st
     facts: set[Fact] = set()
     for (
         receipt_id,
+        provider,
         event_id,
         route,
         status,
@@ -45,8 +48,8 @@ def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[st
         body,
         work,
     ) in connection.execute(
-        "SELECT r.receipt_id, e.event_id, e.route, a.status, a.value_text, a.unit, r.received_at,"
-        " r.url, r.body_sha256, b.body, x.payload FROM ledger.assertion a"
+        "SELECT r.receipt_id, r.provider, e.event_id, e.route, a.status, a.value_text, a.unit,"
+        " r.received_at, r.url, r.body_sha256, b.body, x.payload FROM ledger.assertion a"
         " JOIN ledger.source_row e USING (assertion_id)"
         " JOIN ledger.receipt r ON r.receipt_id = split_part(e.event_id, '/', 1)::uuid"
         " JOIN ledger.raw_body b ON b.sha256 = r.body_sha256"
@@ -57,7 +60,12 @@ def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[st
         stored = Fact(at, FactStatus(status), None if text is None else ReportedValue(text, unit))
         facts.add(stored)
         # Read the original bytes again, as if they had just arrived.
-        parsed = parse(work, body, receipt_id, received_at)
+        try:
+            adapter = adapter_for(provider, work)
+        except UnknownAdapter as error:
+            problems.append(f"receipt {receipt_id}: {error}")
+            continue
+        parsed = parse(adapter, work, body, receipt_id, received_at)
         again = [row.fact for row in parsed.rows if row.event_id == event_id]
         if hashlib.sha256(body).digest() != digest:
             problems.append(f"receipt {receipt_id}: body does not match its SHA-256")

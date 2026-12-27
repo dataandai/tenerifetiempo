@@ -138,10 +138,10 @@ def test_a_response_that_cannot_be_turned_into_messages_does_not_stop_the_relay(
 ) -> None:
     broker, original = Broker(), contract.raw_messages
 
-    def fails(work, *rest):  # type: ignore[no-untyped-def]
+    def fails(adapter, work, *rest):  # type: ignore[no-untyped-def]
         if work["station"] == "1":
             raise UnicodeEncodeError("utf-8", "x", 0, 1, "a programming error")
-        return original(work, *rest)
+        return original(adapter, work, *rest)
 
     monkeypatch.setattr(relay, "raw_messages", fails)
     with connect(db.app) as c:
