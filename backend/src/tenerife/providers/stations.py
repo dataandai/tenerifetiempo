@@ -117,8 +117,11 @@ def _load() -> dict[str, Station]:
 
 
 STATIONS = _load()
-# From the highest to the lowest.
-OROTAVA = sorted((STATIONS[s] for s in NAMES), key=lambda s: -float(s.altitude_m or 0))
+# The eight of the brief and AEMET's own in the same valley, from the highest to the lowest.
+OROTAVA = sorted(
+    (STATIONS[s] for s in (*NAMES, public_id(aemet.PROVIDER, "C458Z"))),
+    key=lambda s: -float(s.altitude_m or 0),
+)
 AEMET = [s.source_id for s in STATIONS.values() if s.provider == aemet.PROVIDER]
 
 

@@ -8,7 +8,7 @@ Az eredeti fájlok tervezői források. A hiányzó support.js miatt önmagukban
 
 | Nézet | Specifikáció |
 |---|---|
-| [Völgy](../brief/tenerife-app/design/Main.dc.html) | Nyolc eredeti állomás, méretarányos magasságtengely. Közeli szinteknél eltolható felirat, valódi pontpozíció. Most, mai minimum, mai maximum. A kezdőnézet legyen cserélhető. |
+| [Völgy](../brief/tenerife-app/design/Main.dc.html) | Nyolc eredeti állomás és az AEMET La Orotava-i állomása (Ádám, 2026-12-27), a hálózat neve a sorban. Méretarányos magasságtengely. Közeli szinteknél eltolható felirat, valódi pontpozíció. Most, mai minimum, mai maximum. A kezdőnézet legyen cserélhető. |
 | [Állomás](../brief/tenerife-app/design/Allomas.dc.html) | Minden állomásnak saját lap, időbélyegen elhelyezett különálló pontokkal, csúszkával és szenzoronkénti státusszal. A hiány ne tömörítse az időtengelyt. Őszi ismétlődő óránál jelöld az eltolást. |
 | [Térkép](../brief/tenerife-app/design/Terkep.dc.html) | Az egész sziget és az aktuális katalógus. Csak tényleges mérőhelyen állhat szám. Üres koppintásnál „Itt nincs műszer”, a legközelebbi állomás neve, geodéziai távolsága, magassága, mérési ideje és állapota. Klaszter csak darabszámmal. |
 | [Tenger](../brief/tenerife-app/design/Tenger.dc.html) | Csak ellenőrzött bójapont, soronként saját idő, UTC-konverzió és minőségi állapot. Santa Cruz tengerszintje a helyi műszer nullpontjához viszonyítva. Az északi parton ne vezess le hullámzást a többi bójából. A lefedettségi szöveg az ellenőrzött aktuális hálózatra vonatkozzon. |

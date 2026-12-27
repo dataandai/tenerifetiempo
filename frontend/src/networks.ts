@@ -5,6 +5,8 @@ import type { Station } from "./api";
 interface Network {
   /** After the place: "2368,93 m, AEMET-állomás". */
   station: string;
+  /** In a row of the valley. Null: the Cabildo's, as most of them are. */
+  short: string | null;
   /** What a number of this network means, where it differs from the Cabildo's. */
   meaning: string | null;
   source: string;
@@ -14,6 +16,7 @@ interface Network {
 
 const CABILDO: Network = {
   station: "Cabildo-állomás",
+  short: null,
   meaning: null,
   source: "Cabildo de Tenerife",
   site: "datos.tenerife.es",
@@ -23,6 +26,7 @@ const NETWORKS: Record<string, Network> = {
   cabildo: CABILDO,
   aemet: {
     station: "AEMET-állomás",
+    short: "AEMET",
     meaning: "Óránként egy mérés, 30–40 perccel később jelenik meg.",
     source: "© AEMET",
     site: "opendata.aemet.es",
@@ -30,6 +34,7 @@ const NETWORKS: Record<string, Network> = {
   },
   metar: {
     station: "repülőtéri jelentés",
+    short: "METAR",
     meaning: "Félóránként egy jelentés, egész fokra és egész csomóra kerekítve adják ki.",
     source: "repülőtéri METAR, NOAA/NWS",
     site: "aviationweather.gov",
@@ -37,6 +42,7 @@ const NETWORKS: Record<string, Network> = {
   },
   air: {
     station: "légszennyezettség-mérő állomás",
+    short: "levegőminőség",
     meaning: "Órás átlagok, nem pillanatnyi értékek.",
     source: "Gobierno de Canarias, levegőminőség",
     site: "gobiernodecanarias.org",

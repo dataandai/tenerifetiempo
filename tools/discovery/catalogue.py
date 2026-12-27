@@ -35,7 +35,7 @@ NAMES = {
         "C449F": "Anaga, Colegio Rep. Argentina",
         "C457I": "La Victoria, Marrero",
         "C458A": "Tacoronte",
-        "C458Z": "Valle de La Orotava",
+        "C458Z": "Valle Orotava",
         "C468X": "Llanos de Mesa",
         "C469E": "Garachico, La Quinta",
     },

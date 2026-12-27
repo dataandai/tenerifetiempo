@@ -94,7 +94,10 @@ def test_the_expected_times_do_not_depend_on_where_the_window_starts() -> None:
 
 def test_catalogue() -> None:
     assert len(STATIONS) == 68 + 17 + 2 + 18
-    assert [s.station for s in OROTAVA] == ["207", "87", "70", "106", "71", "69", "58", "7"]
+    assert [s.station for s in OROTAVA] == [
+        *("207", "87", "70", "106", "71", "69", "58"),
+        *("aemet-C458Z", "7"),
+    ]
     assert STATIONS["106"].municipality == "Los Realejos"
     assert STATIONS["106"].source_name == "REALETH_N"
     assert sum(s.clock_proven for s in STATIONS.values() if s.provider == "cabildo") == 59

@@ -256,3 +256,26 @@ def test_the_addresses_hold_no_secret() -> None:
     assert len({s.url for s in every}) == len(every) == 19
     assert {s.url for s in every} >= {metar.URL, air.URL, IZANA}
     assert all(s.work["adapter"] == "1" for s in every)
+
+
+def test_the_aemet_station_of_the_valley_has_only_its_own_numbers(db: Database) -> None:
+    body = DATA.replace(b'"C430E"', b'"C458Z"')
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return link() if request.url.host == "opendata.aemet.es" else ok_with(body)
+
+    with connect(db.app) as c:
+        take(c, only("aemet", "C458Z"), handler)
+        deliver_all(c)
+    clock = Clock(NOW)
+    with TestClient(create_app(db.app, lambda _: clock(), local_sources=False)) as client:
+        rows = client.get("/api/v1/valleys/orotava").json()["stations"]
+    assert [r["station"]["station"] for r in rows if r["latest"]] == ["aemet-C458Z"]
+    (row,) = [r for r in rows if r["latest"]]
+    assert (row["latest"]["value_text"], row["latest"]["source"]) == ("4.20", "aemet")
+    assert row["today"]["lowest"]["value_text"] == row["today"]["highest"]["value_text"] == "4.20"
+    assert row["today"]["complete"] is False  # the hours before it did not arrive
+
+
+def ok_with(body: bytes) -> httpx.Response:
+    return httpx.Response(200, content=body)

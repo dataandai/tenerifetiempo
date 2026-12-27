@@ -3,6 +3,7 @@ import { type Latest, type Station, type Today, type Valley, valleyUrl } from ".
 import { heightText, listText, timeText } from "./format";
 import { current, unusable } from "./freshness";
 import { useLive } from "./live";
+import { networkOf, networksOf } from "./networks";
 import { Notice, Source } from "./Notice";
 import { Value } from "./Value";
 
@@ -13,7 +14,7 @@ const MODES: [Mode, string][] = [
   ["highest", "Mai max."],
 ];
 
-const ROW = 76;
+const ROW = 80; // as in style.css
 const TOP = 1200;
 
 interface Cell {
@@ -59,11 +60,14 @@ export function ValleyPage() {
     if (reason !== null) return { value: null, at: null, notes: [reason] };
     return cell(mode, row.latest, row.today, live.now);
   });
+  const hourly = networksOf(
+    rows.map((row) => row.station).filter((station) => station.every_minutes === 60),
+  );
   return (
     <main className="page">
       <header className="title">
         <h1>Orotava-völgy</h1>
-        <p>{rows.length || 8} állomás léghőmérséklete, saját mérési idővel</p>
+        <p>{rows.length ? `${rows.length} állomás` : "Az állomások"} léghőmérséklete, saját mérési idővel</p>
       </header>
       <div className="modes" role="group" aria-label="Melyik mérés látszik">
         {MODES.map(([id, label]) => (
@@ -88,6 +92,7 @@ export function ValleyPage() {
                         {listText(
                           heightText(station.altitude_m),
                           at !== null && timeText(Date.parse(at), live.now ?? Date.parse(at)),
+                          networkOf(station).short,
                         )}
                       </span>
                       <span className="small">{value ? notes.join(", ") : ""}</span>
@@ -106,6 +111,13 @@ export function ValleyPage() {
           alacsonyabb vagy magasabb.
         </p>
       )}
+      {mode !== "now" &&
+        hourly.map(({ station }) => (
+          <p key={station} className="source">
+            {station}: a szélsőérték az óránkénti mérések közül való, két mérés között lehetett
+            alacsonyabb vagy magasabb is.
+          </p>
+        ))}
       {rows.length > 0 && <Source stations={rows.map((row) => row.station)} />}
     </main>
   );

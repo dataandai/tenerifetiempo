@@ -33,7 +33,7 @@ svg .dot { fill: var(--measured); }
 .scale { flex: none; }
 .leader { stroke: var(--measured); stroke-width: 1.5; fill: none; }
 .valley ol { flex: 1; min-width: 0; padding: 0; list-style: none; }
-.valley li { height: 76px; border-bottom: 1px solid var(--line); }
+.valley li { height: 80px; border-bottom: 1px solid var(--line); }
 .valley li a { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 4px; text-decoration: none; }
 .where { min-width: 0; display: flex; flex-direction: column; }
 .name { font-size: 17px; font-weight: 600; line-height: 1.2; text-decoration: underline; text-underline-offset: 3px; }

@@ -337,7 +337,8 @@ def test_the_valley_never_borrows_a_value(db: Database, client: TestClient) -> N
     answer = client.get("/api/v1/valleys/orotava")
     assert answer.headers["cache-control"] == "no-store"
     found = {row["station"]["name"]: row for row in answer.json()["stations"]}
-    assert len(found) == 8
+    assert len(found) == 9
+    assert found["Valle Orotava"]["station"]["provider"] == "aemet"
     mine = found.pop("El Rincón")
     assert mine["latest"]["value_text"] == "15.8"
     assert mine["today"]["lowest"]["value_text"] == "15.66"

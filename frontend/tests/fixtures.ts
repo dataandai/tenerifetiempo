@@ -61,6 +61,15 @@ const today = (low: string, high: string, complete = true) => ({
   highest: point("2026-01-15T11:50:00Z", high),
 });
 
+/** Another network in the same valley, once an hour. */
+const AEMET: Station = {
+  ...place("aemet-C458Z", "Valle Orotava", "371.0"),
+  provider: "aemet",
+  municipality: null,
+  installed_on: null,
+  every_minutes: 60,
+};
+
 /** One station of every kind the page has to tell apart. */
 export const valley = (): Valley => ({
   as_of: AS_OF,
@@ -87,6 +96,11 @@ export const valley = (): Valley => ({
       station: PLACES[6]!,
       latest: latest({ stream_id: 7, value_text: "-10.25", state: "validated" }),
       today: today("-10.25", "23.8"),
+    },
+    {
+      station: AEMET,
+      latest: latest({ stream_id: 9, value_text: "15.2", unit: "°C", observed_at: "2026-01-15T11:00:00Z" }),
+      today: today("13.1", "15.2"),
     },
     { station: PLACES[7]!, latest: latest({ stream_id: 8, value_text: "22.6" }), today: today("14.3", "23.9") },
   ],

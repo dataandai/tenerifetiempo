@@ -18,6 +18,7 @@ test("the valley shows its own value or the reason, never another one", () => {
     [null, "nincs mérés"],
     ["0", "nyers"],
     ["-10.25", ""],
+    ["15.2", "nyers,régebbi mérés"],
     ["22.6", "nyers"],
   ]);
 });

@@ -7,7 +7,7 @@
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
 | Ellenőrzött kódverzió | `3b61029` |
-| Utolsó futás | 2026-12-27: 295 alap-, 239 adatbázis-, 20 Kafka–Flink-, 66 felület- és 32 böngészős teszt PASS, ruff, mypy és tsc hibátlan |
+| Utolsó futás | 2026-12-27: 295 alap-, 240 adatbázis-, 66 felület- és 34 böngészős teszt PASS, ruff, mypy és tsc hibátlan. A 20 Kafka–Flink-teszt a `3b61029` előtt futott, azóta nem |
 | Legnagyobb nyitott kérdés | Az ismételt sorok bizonyítéka és tárolása: ma kb. 870 MB/nap a PostgreSQL-ben ([ADR-006 tervezet](review/ADR-006.md), nincs bekapcsolva) |
 | Következő művelet | Külső ellenőrzés, egynapos élő próba, Ádám döntése az ADR-006-ról. Addig nincs ismétlésszűrés |
 
@@ -37,7 +37,9 @@
 
 **M5.1a:** a Cabildo értelmezése adapter mögött van ([ADR-005](review/ADR-005.md)). 2925 valódi válasz 600 747 üzenete bájtra azonos a régi kóddal, két izolált adatbázis Kafka–Flink-úton 0 eltérés. Ismeretlen szolgáltató vagy verzió félreteszi a választ. Nincs migráció. A fejlesztői rendszer 2026-12-27 05:39 UTC óta élő gyűjtéssel az új kódot futtatja: az első percek 13 válasza hibátlanul lezárult, a `verify` 3160 válaszon 0 eltérést adott. Az egynapos élő próba még tart.
 
-**M5.1b:** Ádám kérésére bekötve az AEMET 17, a METAR 2 és a levegőminőségi hálózat 18 állomása ([ADR-007](review/ADR-007.md)). A térképen 105 állomás van. Nincs migráció és nincs Flink-változás. Élő gyűjtés 2026-12-27 06:06 UTC óta: mind a 19 cím elsőre válaszolt, 7380 sorból karantén és elutasítás nincs. A `verify` 3342 válasz 678 826 során 0 eltérést adott. A levegőhálózat csak ezen a gépen látszik (`TENERIFE_LOCAL_SOURCES`). GRAFCAN kulcsra, a bóják engedélyre várnak. Nem futott: valódi 401 és 429, nyári idő élő adaton, a Völgy nézet bővítése.
+**M5.1b:** Ádám kérésére bekötve az AEMET 17, a METAR 2 és a levegőminőségi hálózat 18 állomása ([ADR-007](review/ADR-007.md)). A térképen 105 állomás van. Nincs migráció és nincs Flink-változás. Élő gyűjtés 2026-12-27 06:06 UTC óta: mind a 19 cím elsőre válaszolt, 7380 sorból karantén és elutasítás nincs. A `verify` 3342 válasz 678 826 során 0 eltérést adott. A levegőhálózat csak ezen a gépen látszik (`TENERIFE_LOCAL_SOURCES`). GRAFCAN kulcsra, a bóják engedélyre várnak. Nem futott: valódi 401 és 429, nyári idő élő adaton.
+
+**Völgy nézet:** 2026-12-27 óta kilenc sor, Ádám döntése. A nyolc eredeti Cabildo-állomás mellé bekerült az AEMET C458Z (Valle de La Orotava, 371 m), „AEMET” jelöléssel. A napi szélsőértéke óránkénti mérésekből való, ezt a nézet kiírja. A többi AEMET-állomás a térképen marad.
 
 **M5, visszaállítás (T20):** a teljes élő adatbázis mentése egy üres, külön szerverre visszatöltve 2026-12-27-én: 18 tábla, 1 022 951 sor, mind azonos. A szerkezet és a jogok egyeznek egy tiszta telepítéssel, a `verify` 843 256 soron és a nézet újraépítése is 0 eltérést adott. A próba a szándékosan elrontott számot és jogosultságot is megtalálta. Megismételhető: `tools/restore/drill.py`, [runbook](docs/runbook.md). Nem futott: másik gépre és Linuxra, valamint félbemaradt válaszok újraküldése valódi mentésből, üres Kafkával.
 

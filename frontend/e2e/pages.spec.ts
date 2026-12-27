@@ -62,6 +62,13 @@ test("valley: values, reasons, times and all three modes", async ({ page }) => {
   await expect(row("Benijos")).toContainText("jan. 14. 23:50");
   await expect(row("Benijos").locator(".value")).toHaveCount(0);
   await expect(row("Palo Blanco")).toContainText("nincs mérés");
+  // Whose it is stands in the row itself, only where it is not the Cabildo's.
+  await expect(row("Valle Orotava")).toContainText("371 m, 11:00, AEMET");
+  await expect(row("Valle Orotava")).toContainText("nyers, régebbi mérés");
+  await expect(row("Llanadas")).not.toContainText(/AEMET|Cabildo/);
+  await expect(page.locator("header.title p")).toContainText("9 állomás");
+  await expect(page.locator(".source").last()).toContainText("© AEMET");
+  await expect(page.getByText("óránkénti mérések közül")).toHaveCount(0);
   await rowsDoNotOverlap(page);
   await check(page, "volgy-most");
   for (const [label, name] of [["Mai min.", "min"], ["Mai max.", "max"]] as const) {
@@ -70,6 +77,21 @@ test("valley: values, reasons, times and all three modes", async ({ page }) => {
     await check(page, `volgy-${name}`);
   }
   await expect(row("Aguamansa")).toContainText("hiányos nap");
+  await expect(page.getByText("AEMET-állomás: a szélsőérték az óránkénti")).toBeVisible();
+});
+
+test("valley: after midnight yesterday's date still fits in the row", async ({ page }) => {
+  const data = valley();
+  const late = data.stations.find((s) => s.station.station === "aemet-C458Z")!;
+  late.latest!.observed_at = "2026-01-14T23:00:00Z";
+  data.as_of = "2026-01-15T00:35:00Z";
+  await page.clock.setFixedTime(new Date(data.as_of));
+  await page.route("**/api/v1/valleys/orotava", (r) => r.fulfill({ json: data }));
+  await page.goto("/");
+  const row = page.getByRole("listitem").filter({ hasText: "Valle Orotava" });
+  await expect(row).toContainText("371 m, jan. 14. 23:00, AEMET");
+  await expect(row.locator(".value")).toContainText("15,2");
+  await rowsDoNotOverlap(page);
 });
 
 test("a station of another network says whose it is and what it measures", async ({ page }) => {
