@@ -2,14 +2,14 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész · M5.1b (AEMET, METAR, levegőminőség) kész és élőben fut, mindkettő külső ellenőrzésre vár |
-| Következő ellenőrzés | Az [M5.1a](review/M5.1a-RESPONSE.md) és az új források ([ADR-007](review/ADR-007.md)) független ellenőrzése: adapter, [ADR-006 tervezet](review/ADR-006.md), bizonyítékok. [R1](review/R1.md) és [R2](review/R2.md) külön review-t még nem kapott |
+| Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész · M5.1b (AEMET, METAR, levegőminőség) kész és élőben fut, mindkettő külső ellenőrzésre vár · **M5.1c (aszinkron gyűjtés, ismétlésszűrés) kész, külső ellenőrzésre vár, a fejlesztői rendszeren még nem fut** |
+| Következő ellenőrzés | [M5.1c](review/M5.1c-RESPONSE.md), R1–R8 pontok. Még az [M5.1a](review/M5.1a-RESPONSE.md), [R1](review/R1.md) és [R2](review/R2.md) is függetlenül ellenőrizendő |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
-| Ellenőrzött kódverzió | `3b743af` |
-| Utolsó futás | 2026-12-27: 295 alap-, 240 adatbázis-, 66 felület- és 34 böngészős teszt PASS, ruff, mypy és tsc hibátlan. A 20 Kafka–Flink-teszt a `3b61029` előtt futott, azóta nem |
-| Legnagyobb nyitott kérdés | Az ismételt sorok bizonyítéka és tárolása: ma kb. 870 MB/nap a PostgreSQL-ben ([ADR-006 tervezet](review/ADR-006.md), nincs bekapcsolva) |
-| Következő művelet | Külső ellenőrzés, egynapos élő próba, Ádám döntése az ADR-006-ról. Addig nincs ismétlésszűrés |
+| Ellenőrzött kódverzió | `0db7e33` |
+| Utolsó futás | 2026-12-27: 338 alap-, 363 adatbázis-, 29 Kafka–Flink-, 66 felület- és 34 böngészős teszt PASS, ruff és mypy hibátlan |
+| Legnagyobb nyitott kérdés | Mikor kapcsolható be az ismétlésszűrés. Becslés: napi kb. 1000 MB helyett 77 MB ([mérések](review/M5.1c-BENCHMARK.md)) |
+| Következő művelet | Külső ellenőrzés. Ádám döntése: a 0009 és 0010 migráció a fejlesztői adatbázison, kikapcsolt szűréssel. **Addig a futó programokat nem szabad az új kóddal újraindítani** |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -38,6 +38,8 @@
 **M5.1a:** a Cabildo értelmezése adapter mögött van ([ADR-005](review/ADR-005.md)). 2925 valódi válasz 600 747 üzenete bájtra azonos a régi kóddal, két izolált adatbázis Kafka–Flink-úton 0 eltérés. Ismeretlen szolgáltató vagy verzió félreteszi a választ. Nincs migráció. A fejlesztői rendszer 2026-12-27 05:39 UTC óta élő gyűjtéssel az új kódot futtatja: az első percek 13 válasza hibátlanul lezárult, a `verify` 3160 válaszon 0 eltérést adott. Az egynapos élő próba még tart.
 
 **M5.1b:** Ádám kérésére bekötve az AEMET 17, a METAR 2 és a levegőminőségi hálózat 18 állomása ([ADR-007](review/ADR-007.md)). A térképen 105 állomás van. Nincs migráció és nincs Flink-változás. Élő gyűjtés 2026-12-27 06:06 UTC óta: mind a 19 cím elsőre válaszolt, 7380 sorból karantén és elutasítás nincs. A `verify` 3342 válasz 678 826 során 0 eltérést adott. A levegőhálózat csak ezen a gépen látszik (`TENERIFE_LOCAL_SOURCES`). GRAFCAN kulcsra, a bóják engedélyre várnak. Nem futott: valódi 401 és 429, nyári idő élő adaton.
+
+**M5.1c:** szolgáltatónként külön gyűjtőfolyamat, tartós szünetekkel és megszakítóval. A METAR számai a jelentés szövegéhez kötve. Az azonos sorok hivatkozással tárolhatók ([ADR-006](review/ADR-006.md)), alapból kikapcsolva. Ugyanazon 846 022 valódi soron a két út eredménye azonos, 409 helyett 86 MB. A hibamátrix T01–T20 esete lefutott, a nem futott próbák a [válaszban](review/M5.1c-RESPONSE.md). A mérések alatt a fejlesztői Kafka és Flink állt, a lemaradást utána feldolgozta.
 
 **Völgy nézet:** 2026-12-27 óta kilenc sor, Ádám döntése. A nyolc eredeti Cabildo-állomás mellé bekerült az AEMET C458Z (Valle de La Orotava, 371 m), „AEMET” jelöléssel. A napi szélsőértéke óránkénti mérésekből való, ezt a nézet kiírja. A többi AEMET-állomás a térképen marad.
 

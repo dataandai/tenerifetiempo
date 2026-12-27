@@ -1,6 +1,6 @@
 # Üzemeltetés helyben
 
-Csak olyan parancs szerepel itt, amelyet lefuttattunk (2026-12-26, Windows 11, Docker 29.0.1). A parancsok Git Bashben értendők. PowerShellben a `VÁLTOZÓ=érték parancs` alak helyett `$env:VÁLTOZÓ = "érték"` kell, külön sorban.
+Csak olyan parancs szerepel itt, amelyet lefuttattunk (2026-12-26 és 27, Windows 11, Docker 29.0.1). A parancsok Git Bashben értendők. PowerShellben a `VÁLTOZÓ=érték parancs` alak helyett `$env:VÁLTOZÓ = "érték"` kell, külön sorban.
 
 ## Tesztek
 
@@ -92,7 +92,15 @@ Az egyeztetés naponta egyszer, 01:00 UTC után magától fut, ha a gyűjtő meg
 
 ```
 SELECT kind, state, last_error, count(*) FROM queue.task GROUP BY 1, 2, 3;
-SELECT * FROM queue.quota;   -- pause_reason: miért áll a szolgáltató
+SELECT provider, circuit, blocked_until, last_error FROM queue.quota;    -- miért áll a szolgáltató
+SELECT * FROM queue.resource WHERE failures > 0;                         -- melyik cím hibázik
+```
+
+Ugyanez és minden más mérőszám egyetlen JSON-ban, csak olvasva. 1-es kilépési kód: emberre vár valami, az `attention` mondja meg, mi:
+
+```
+uv run python -m tenerife.status           # TENERIFE_KAFKA és TENERIFE_FLINK=http://127.0.0.1:58081 is megadható
+uv run python -m tenerife.status --dedup   # teljes táblákat is számol, lassabb
 ```
 
 **Jelszócsere:** a `.env` átírása egy már létező adatbázisban önmagában nem változtat jelszót. Előbb az adatbázisban cseréld, utána írd át a `.env`-ben is. Ezt az interaktív lépést még nem futtattuk, csak az `ALTER ROLE … PASSWORD` megfelelőjét:
@@ -205,13 +213,28 @@ Visszafelé nincs automatikus út, mert a ledger törlése adatvesztés. Migrác
 
 **M4.5, 0007 és 0008:** csak új oszlopok és egy új tábla. Sorrend: gyűjtő, relay, sink és API leállítása, mentés, `uv run alembic upgrade head`, `verify`, indítás. Az új program a régi sémával nem indul el. Visszaút: a régi program az új sémával is működik, mert a bővítést nem ismeri, ezért a séma maradhat.
 
-## Új források: AEMET, METAR, levegőminőség
+**M5.1c, 0009 és 0010:** a 0010 a legnagyobb táblát (`source_row`) újraírja, közben zárolja, és átmenetileg a tábla méretének megfelelő szabad hely kell. Sorrend: minden gyűjtő, a relay, a sink és az API leállítása, mentés, `uv run alembic upgrade head`, `verify`, indítás. Az új program a régi sémával nem indul el. Mért idő és visszaút: [M5.1c-MIGRATION](../review/M5.1c-MIGRATION.md).
 
-A Cabildo gyűjtője mellett, külön folyamatban, ugyanazzal a `TENERIFE_DATABASE_URL` értékkel. Döntések: [ADR-007](../review/ADR-007.md).
+## Ismételt sorok hivatkozással (alapból kikapcsolva)
+
+A relay környezeti változója dönt: `TENERIFE_DEDUP_MODE=off|shadow|active`. Az `off` a korábbi viselkedés. A `shadow` mindent teljes úton küld, és csak feljegyzi, mit hagyna ki. Az `active` a bizonyítottan ismételt sorokat hivatkozással tárolja, ehhez a tulajdonos engedélye is kell az adatbázisban. **A fejlesztői adatbázison a külső ellenőrzés és Ádám jóváhagyása előtt nem kapcsolható be.** Részletek: [M5.1c-DEDUP](../review/M5.1c-DEDUP.md).
 
 ```
-uv run python -m tenerife.ingestion.sources run aemet metar        # AEMET_API_KEY is kell
-uv run python -m tenerife.ingestion.sources run aemet metar air    # levegőminőség: csak saját gépen
+uv run python -m tenerife.storage.dedup status                                     # csak olvas
+TENERIFE_MIGRATION_URL=… uv run python -m tenerife.storage.dedup permit "indok"    # tulajdonosi szerepkör
+uv run python -m tenerife.storage.dedup expand                                     # visszaút: minden hivatkozásból teljes sor
+```
+
+Kikapcsolás: a relay újraindítása `off` móddal. A meglévő hivatkozások érvényesek maradnak, az új program olvassa őket. Régi programra csak az `expand` után szabad visszaállni.
+
+## Új források: AEMET, METAR, levegőminőség
+
+Az M5.1c indítási módja, valódi szolgáltatóval még nem futott, a 0009 és 0010 migráció kell hozzá. A Cabildo gyűjtője mellett, szolgáltatónként külön folyamatban, ugyanazzal a `TENERIFE_DATABASE_URL` értékkel. Így egyik szolgáltató vagy folyamat hibája sem állítja meg a többit. A `--provider` nélküli `run` a Cabildo. Döntések: [ADR-007](../review/ADR-007.md), [M5.1c-ASYNC](../review/M5.1c-ASYNC.md).
+
+```
+uv run python -m tenerife.ingestion.collector run --provider aemet   # AEMET_API_KEY is kell
+uv run python -m tenerife.ingestion.collector run --provider metar   # külön terminál
+uv run python -m tenerife.ingestion.collector run --provider air     # levegőminőség: csak saját gépen
 uv run python -m tenerife.ingestion.sources status                 # 1-es kilépési kód: 3 órája nincs jó válasz
 ```
 
@@ -221,7 +244,7 @@ Hosszú leállás után csak a válasz ablaka jön vissza: AEMET 12, METAR 3, le
 
 ## AEMET-kulcs: beállítás és csere
 
-A kulcs csak a gitignore-olt `.env` fájlban él, `AEMET_API_KEY` néven. A `tools/discovery/` onnan olvassa, a gyűjtő (`ingestion/sources.py`) az azonos nevű környezeti változóból. Fejlécben megy el, URL-ben soha.
+A kulcs csak a gitignore-olt `.env` fájlban él, `AEMET_API_KEY` néven. A `tools/discovery/` onnan olvassa, a gyűjtő (`collector run --provider aemet`) az azonos nevű környezeti változóból. Fejlécben megy el, URL-ben soha.
 
 **Csere** lejárat előtt, vagy azonnal, ha a kulcs máshol is megjelent:
 
