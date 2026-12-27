@@ -39,6 +39,8 @@ A forrásválasztól a tesztfixture-ig vezess visszakereshető utat. Csak megeng
 
 Igazolt működés, élő próbával: Cabildo, AEMET, METAR. A levegőminőségi hálózat (Gobierno de Canarias) is működik, de csak helyi használatra, mert a továbbadás joga nem tisztázott. Részletek: [ADR-007](../review/ADR-007.md). GRAFCAN kulcsra, a két bója (Portus) írásos engedélyre vár.
 
+**IOC, Santa Cruz-i tengerszint: regisztrációra vár, nincs bekötve.** 2026-12-27-én a [szolgáltatás leírása](https://www.ioc-sealevelmonitoring.org/service.php?query=help) szerint a közvetlen adateléréshez regisztrálni kell. A brief kulcs nélküli címe (`service.php?query=data`) még válaszol, de a kikötés miatt folyamatos gyűjtést nem építünk rá. Az új API: `https://api.ioc-sealevelmonitoring.org/v2/stations/tene/data`, a kulcs az `X-API-KEY` fejlécben megy. A leírása CC-BY 4.0 licencet nevez meg, a [weblap feltételei](https://www.ioc-sealevelmonitoring.org/disclaimer.php) viszont kizárják a kereskedelmi használatot. Az ellentmondást publikálás előtt tisztázni kell.
+
 ## Partvonal
 
 OpenStreetMap, egyszer letöltve 2026-12-26-án az Overpass API-ról, 15 m-es pontosságra egyszerűsítve: `frontend/src/coast.json`. Licenc: ODbL 1.0, a fájl a származtatott adatbázis, a forrás a térkép alatt látszik. Az app nem küld kérést az OpenStreetMapnek.

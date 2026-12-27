@@ -39,6 +39,10 @@
 
 **M5.1b:** Ádám kérésére bekötve az AEMET 17, a METAR 2 és a levegőminőségi hálózat 18 állomása ([ADR-007](review/ADR-007.md)). A térképen 105 állomás van. Nincs migráció és nincs Flink-változás. Élő gyűjtés 2026-12-27 06:06 UTC óta: mind a 19 cím elsőre válaszolt, 7380 sorból karantén és elutasítás nincs. A `verify` 3342 válasz 678 826 során 0 eltérést adott. A levegőhálózat csak ezen a gépen látszik (`TENERIFE_LOCAL_SOURCES`). GRAFCAN kulcsra, a bóják engedélyre várnak. Nem futott: valódi 401 és 429, nyári idő élő adaton, a Völgy nézet bővítése.
 
+**M5, visszaállítás (T20):** a teljes élő adatbázis mentése egy üres, külön szerverre visszatöltve 2026-12-27-én: 18 tábla, 1 022 951 sor, mind azonos. A szerkezet és a jogok egyeznek egy tiszta telepítéssel, a `verify` 843 256 soron és a nézet újraépítése is 0 eltérést adott. A próba a szándékosan elrontott számot és jogosultságot is megtalálta. Megismételhető: `tools/restore/drill.py`, [runbook](docs/runbook.md). Nem futott: másik gépre és Linuxra, valamint félbemaradt válaszok újraküldése valódi mentésből, üres Kafkával.
+
+**M5, Tenger nézet:** nincs elkezdve. Az IOC tengerszintmérőhöz regisztráció és kulcs kell ([források](docs/SOURCES.md)), a két bójához írásos engedély.
+
 **Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden élő lekérés két nap összes sorát tárolja bizonyítékként. Mért arányból kb. 815 MB/nap a PostgreSQL-ben, a Kafkában 7 nap alatt kb. 16 GB. A korábbi 320 MB/nap téves volt. Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
 **Döntések, amelyeket a DATA.md nem írt elő pontosan:**
@@ -52,4 +56,4 @@
 
 **Eltérés a brieftől:** a dokumentált 10 kérés/perc miatt lépcsőzetes gyűjtés: völgy minden szenzora 10, többi állomás TEMP 30 percenként, a többi szenzor megnyitáskor. Ádám elfogadta.
 
-**Környezet:** Az adatbázishoz futnia kell a Docker Desktopnak. 2026-12-27-én 16 GB szabad lemez maradt, a Kafka és a PostgreSQL együtt naponta több GB-ot is írhat.
+**Környezet:** Az adatbázishoz futnia kell a Docker Desktopnak. 2026-12-27-én a C: meghajtón 16 GB szabad. A Docker 85 GB-os lemezfájljából csak 7,3 GB használt, az új adat nagyrészt ebbe fér. A fájl zsugorítása későbbre maradt (Ádám).

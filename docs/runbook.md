@@ -177,6 +177,18 @@ TENERIFE_MIGRATION_URL=… uv run python -m tenerife.storage.epoch "visszaállí
 
 Ebből tudják a telefonok, hogy az alacsonyabb verziószám most szándékos. Más adatbázisba vagy szerverre töltött mentésnél az API 503-at ad (`restored_database_needs_new_epoch`), amíg ez el nem készül. Lemezképből vagy pillanatképből ugyanarra a szerverre visszaállítva ezt nem veszi észre, ott a parancs elhagyása néma hiba: a telefonok a régi állapotot mutatják, amíg az el nem avul. A szerver órájának pontosnak kell lennie.
 
+## Visszaállítási próba
+
+Futó fejlesztői rendszer mellett is mehet, az élő adatbázist csak olvassa. Friss mentést készít a `backups/` mappába, majd egy új, üres szerverre (külön konténer, 55434-es port) visszatölti. Összeveti minden tábla minden sorát, a szerkezetet és a jogokat egy tiszta telepítéssel, kipróbálja az API-t, a `verify` és a `rebuild` parancsot. A végén a saját konténerét törli, a mentés megmarad.
+
+```
+backend/.venv/Scripts/python.exe tools/restore/drill.py    # 0-s kilépési kód: minden lépés egyezett
+```
+
+2026-12-27-én 1 022 951 sor, 25,5 MB-os mentés: a visszatöltés 16,5, a teljes próba 96 másodperc volt.
+
+Új szerveren a Kafka üres. Ha a mentésben befejezetlen válasz van (`unfinished answers`), az új korszak után, futó Kafka és Flink mellett `relay resend 0` kell. Ezt a lépést új szerveren, valódi mentésből még nem futtattuk.
+
 ## Ellenőrzés: nézet újraépítése
 
 A ledgerből új sémába építi a nézetet, és összeveti az élővel. Az élő nézetet csak olvassa. Nulla eltérésnél a kilépési kód 0.
