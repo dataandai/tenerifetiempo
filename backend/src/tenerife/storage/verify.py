@@ -3,7 +3,8 @@
     python -m tenerife.storage.verify   # exit code 1 if anything differs
 
 Needs TENERIFE_DATABASE_URL (app role). One JSON line per difference, then a
-summary. Finds what older versions may have accepted from a damaged message.
+summary. Finds what older versions may have accepted from a damaged message, and
+references (storage/reuse.py) that do not lead to an identical earlier row.
 Nothing is repaired: a found difference is for a person to judge.
 """
 
@@ -11,16 +12,20 @@ import json
 import os
 import sys
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Container, Iterator, Mapping, Sequence
+from datetime import UTC, datetime
 
+import psycopg
 from psycopg import Connection
 from psycopg.pq import TransactionStatus
 
 from tenerife.messaging import contract
-from tenerife.providers.base import ResponseError, UnknownAdapter
+from tenerife.providers.base import Adapter, ResponseError, SourceItem, UnknownAdapter
 from tenerife.providers.registry import adapter_for
 
+from .heartbeat import beat
 from .ledger import connect, differences
+from .reuse import Origins, broken, name_of, original, references
 
 type Finding = dict[str, str | int]
 
@@ -32,6 +37,7 @@ def verify(connection: Connection, summary: Counter[str]) -> Iterator[Finding]:
         if not outer:  # otherwise the caller has chosen the snapshot
             connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         accounted = 0
+        originals = _Originals(connection)
         with connection.cursor("responses") as responses:
             responses.itersize = 20  # bodies: only a few in memory at once
             responses.execute(
@@ -44,7 +50,8 @@ def verify(connection: Connection, summary: Counter[str]) -> Iterator[Finding]:
                 receipt = str(receipt_id)
                 try:
                     adapter = adapter_for(provider, work)
-                    source = contract.expected(adapter, work, body, receipt_id, received_at)
+                    items = adapter.split(work, body)
+                    source = contract.messages_of(items, work, receipt_id, received_at)
                 except UnknownAdapter as error:
                     # Whatever its state: nobody here can say that it is right.
                     yield {"receipt": receipt, "problem": f"cannot be checked: {error}"}
@@ -55,11 +62,22 @@ def verify(connection: Connection, summary: Counter[str]) -> Iterator[Finding]:
                     continue
                 if result == "unusable":
                     yield {"receipt": receipt, "problem": "unusable, but it can be read"}
+                rows = contract.rows_of(adapter, source)
                 wrong: dict[str, str] = {}
-                for key, rows in contract.by_stream(adapter, source).items():
-                    wrong |= differences(connection, key, rows)
+                for key, stored in contract.grouped(rows).items():
+                    wrong |= differences(connection, key, stored)
                 absent = [event for event, what in wrong.items() if what == "not in the ledger"]
                 accounted += len(source) - len(absent)
+                for active in (True, False):
+                    found = references(connection, receipt_id, active)
+                    summary["references checked" if active else "shadow references"] += len(found)
+                    bad = broken(connection, receipt_id, received_at, found, rows)
+                    bad |= originals.differing(adapter, work, items, found, bad)
+                    for position, what in bad.items():
+                        yield {"receipt": receipt, "position": position, "problem": what}
+                    if active:
+                        covered = {rows[n][1].event_id for n in found if n not in bad}
+                        absent = [event for event in absent if event not in covered]
                 summary["rows checked"] += len(source)
                 if result == "delivered" and absent:
                     yield {
@@ -72,6 +90,14 @@ def verify(connection: Connection, summary: Counter[str]) -> Iterator[Finding]:
                 for event_id, what in wrong.items():
                     if what != "not in the ledger":
                         yield {"receipt": receipt, "event": event_id, "problem": what}
+        lost = connection.execute(
+            "SELECT count(*) FROM ledger.reuse_plan p WHERE reused <> (SELECT"
+            " coalesce(sum(cardinality(rows)), 0) FROM ledger.reuse u"
+            " WHERE u.receipt_id = p.receipt_id)"
+        ).fetchone()
+        if lost != (0,):
+            assert lost is not None
+            yield {"problem": "responses with other references than planned", "count": lost[0]}
         for query, problem in (
             ("SELECT count(*) FROM ledger.source_row", "rows that no stored response has"),
             ("SELECT count(*) FROM ledger.anomaly", "other content refused for a known row"),
@@ -83,13 +109,51 @@ def verify(connection: Connection, summary: Counter[str]) -> Iterator[Finding]:
                 yield {"problem": problem, "count": extra}
 
 
+class _Originals:
+    """Compares the complete text on both sides of a reference, each from its own response."""
+
+    def __init__(self, connection: Connection) -> None:
+        self._connection = connection
+        self._origins = Origins(connection)
+
+    def differing(
+        self,
+        adapter: Adapter,
+        work: Mapping[str, str],
+        items: Sequence[SourceItem],
+        found: Mapping[int, int],
+        known: Container[int],
+    ) -> dict[int, str]:
+        events: dict[int, str] = dict(
+            self._connection.execute(
+                "SELECT row_no, event_id FROM ledger.source_row WHERE row_no = ANY(%s)",
+                [sorted(set(found.values()))],
+            ).fetchall()
+        )
+        result = {}
+        for position, row_no in found.items():
+            if position in known:
+                continue
+            origin = self._origins.of(events[row_no])
+            if origin is None or origin.adapter != name_of(adapter):
+                result[position] = f"row {row_no} was read in another way"
+            elif origin.text != original(work, items[position]):
+                result[position] = f"the text of row {row_no} is another one"
+        return result
+
+
 def main() -> int:
     summary: Counter[str] = Counter()
     found = 0
+    started_at = datetime.now(UTC)
     with connect(os.environ["TENERIFE_DATABASE_URL"]) as connection:
         for finding in verify(connection, summary):
             found += 1
             print(json.dumps(finding, ensure_ascii=False))
+        try:  # for tenerife.status. Without it the check is worth just as much
+            beat(connection, "verify", started_at, {"verification_failures": found, **summary})
+        except psycopg.Error:
+            pass
     print(", ".join(f"{name}: {count}" for name, count in summary.items()), f"differences: {found}")
     return 1 if found else 0
 

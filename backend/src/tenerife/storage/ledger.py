@@ -203,9 +203,18 @@ def differences(connection: Connection, key: StreamKey, rows: Sequence[Row]) -> 
             result[row.event_id] = "not in the ledger"
         elif found[0] != key:
             result[row.event_id] = f"in another stream: {found[0]}"
-        elif found[1] != _content(row):
-            result[row.event_id] = f"stored {found[1]}, the response says {_content(row)}"
+        elif found[1] != content(row):
+            result[row.event_id] = f"stored {found[1]}, the response says {content(row)}"
     return result
+
+
+def find_stream(connection: Connection, key: StreamKey) -> int | None:
+    row = connection.execute(
+        "SELECT stream_id FROM ledger.stream WHERE (provider, station, sensor, installation,"
+        " measurement, statistic, time_rule) = (%s, %s, %s, %s, %s, %s, %s)",
+        astuple(key),
+    ).fetchone()
+    return None if row is None else row[0]
 
 
 def lock_stream(connection: Connection, key: StreamKey) -> int:
@@ -217,13 +226,8 @@ def lock_stream(connection: Connection, key: StreamKey) -> int:
         " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
         values,
     )
-    found = connection.execute(
-        f"SELECT stream_id FROM ledger.stream WHERE ({', '.join(columns)})"
-        " = (%s, %s, %s, %s, %s, %s, %s)",
-        values,
-    ).fetchone()
-    assert found is not None
-    stream_id: int = found[0]
+    stream_id = find_stream(connection, key)
+    assert stream_id is not None
     connection.execute(
         "INSERT INTO projection.stream_head (stream_id) VALUES (%s) ON CONFLICT DO NOTHING",
         [stream_id],
@@ -235,14 +239,14 @@ def lock_stream(connection: Connection, key: StreamKey) -> int:
 
 
 def _distinct(rows: Iterable[Row]) -> dict[tuple[str, str], Row]:
-    return {(row.event_id, _content(row)): row for row in rows}
+    return {(row.event_id, content(row)): row for row in rows}
 
 
-def _content(row: Row) -> str:
+def content(row: Row) -> str:
     """The identity of a delivery: same event_id must always mean this same text."""
     match row:
         case SourceRow(fact=fact):
-            content: list[Any] = [
+            parts: list[Any] = [
                 "fact",
                 fact.observed_at.isoformat(),
                 fact.status.value,
@@ -251,10 +255,10 @@ def _content(row: Row) -> str:
                 fact.revision,
             ]
         case MissingRow():
-            content = ["missing", row.observed_at.isoformat()]
+            parts = ["missing", row.observed_at.isoformat()]
         case QuarantinedRow():
-            content = ["quarantined", row.code, row.detail]
-    return json.dumps(content)  # ASCII only, so PostgreSQL accepts any source text
+            parts = ["quarantined", row.code, row.detail]
+    return json.dumps(parts)  # ASCII only, so PostgreSQL accepts any source text
 
 
 def _outcome(row: Row, assertions: dict[datetime, dict[Fact, int]]) -> tuple[str, int | None]:

@@ -129,7 +129,8 @@ def split_rows(body: bytes, station_id: str, sensor_id: str) -> list[Any]:
 def _open(body: bytes, station_id: str, sensor_id: str) -> tuple[list[Any], object]:
     """The rows, and everything of the response that stands around them."""
     try:
-        readings = loads_exact(body)["readings"]
+        whole = loads_exact(body)
+        readings = whole["readings"]
         station = readings["id_weatherstation"]
         (sensor,) = readings["sensors"]
         found = (station, sensor["id_weatherstationsensor"])
@@ -142,7 +143,8 @@ def _open(body: bytes, station_id: str, sensor_id: str) -> tuple[list[Any], obje
         raise ResponseError("values is not a list")
     station_part = {name: value for name, value in readings.items() if name != "sensors"}
     sensor_part = {name: value for name, value in sensor.items() if name != "values"}
-    return values, [station_part, sensor_part]
+    others = {name: value for name, value in whole.items() if name != "readings"}
+    return values, [others, station_part, sensor_part]
 
 
 @dataclass(frozen=True, slots=True)

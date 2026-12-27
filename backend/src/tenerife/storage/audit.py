@@ -21,6 +21,7 @@ from tenerife.domain.model import Decision, Fact, FactStatus, ParsedReadings, Re
 from tenerife.domain.reconcile import Comparison, compare
 
 from .ledger import connect, current
+from .reuse import REFERRING
 
 RULE_VERSION = "reconcile-v1"
 CATEGORIES = [field.name for field in fields(Comparison)]
@@ -59,8 +60,9 @@ def _without(
         "SELECT observed_at, status, value_text, unit, revision FROM ledger.assertion a"
         " WHERE stream_id = %s AND observed_at >= %s AND observed_at < %s"
         " AND EXISTS (SELECT 1 FROM ledger.source_row e WHERE e.assertion_id = a.assertion_id"
-        "  AND split_part(e.event_id, '/', 1) <> %s)",
-        [stream_id, *window, str(receipt_id)],
+        "  AND (split_part(e.event_id, '/', 1) <> %s"
+        f"  OR EXISTS ({REFERRING} AND u.receipt_id <> %s)))",
+        [stream_id, *window, str(receipt_id), receipt_id],
     ):
         value = None if text is None else ReportedValue(text, unit)
         facts[at.astimezone(UTC)].add(Fact(at.astimezone(UTC), FactStatus(status), value, revision))

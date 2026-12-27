@@ -201,7 +201,9 @@ def store(connection: Connection, source: Source, claim: Claim, answer: Answer) 
             empty = True
         except ResponseError as error:
             failure = f"unusable: {error}"[:300]
-        except Exception as error:  # a fault of this program. The body is kept all the same
+        except Exception as error:  # a fault of this program, not of the response
+            # Queued all the same: the relay parks it, a repaired program releases it.
+            work = source.work
             failure = f"internal: {type(error).__name__}"
     with connection.transaction():
         if connection.execute(

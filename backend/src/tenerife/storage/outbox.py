@@ -14,7 +14,7 @@ from tenerife.messaging import contract
 from tenerife.providers.base import ResponseError, UnknownAdapter
 from tenerife.providers.registry import adapter_for
 
-from . import audit
+from . import audit, reuse
 from .ledger import differences, lock_stream
 
 log = logging.getLogger("tenerife.outbox")
@@ -101,8 +101,9 @@ def settle(connection: Connection, receipt_id: UUID) -> bool:
 
     "delivered" means: for every position of the stored response the ledger holds,
     in the right stream, exactly what the response says there: a fact, a missing
-    value or a quarantined row. What a message says about the number of rows has no
-    influence.
+    value or a quarantined row. Either as its own row, or by the recorded reference of this
+    response to an earlier row with the same meaning (storage/reuse.py). What a message says
+    about the number of rows has no influence.
     """
     with connection.transaction():
         row = connection.execute(
@@ -119,17 +120,21 @@ def settle(connection: Connection, receipt_id: UUID) -> bool:
             return False
         except ResponseError:
             return False  # the relay closes it as unusable
+        referred = reuse.references(connection, receipt_id)
+        own = [m["event_id"] for n, m in enumerate(source) if n not in referred]
         found = connection.execute(
-            "SELECT count(*) FROM ledger.source_row WHERE event_id = ANY(%s)",
-            [[message["event_id"] for message in source]],
+            "SELECT count(*) FROM ledger.source_row WHERE event_id = ANY(%s)", [own]
         ).fetchone()
         assert found is not None
-        if found[0] < len(source):
+        if found[0] < len(own):
             return False
-        streams = contract.by_stream(adapter, source)
-        wrong: dict[str, str] = {}
-        for key, rows in streams.items():
-            wrong |= differences(connection, key, rows)
+        rows = contract.rows_of(adapter, source)
+        bad = reuse.broken(connection, receipt_id, job.received_at, referred, rows)
+        wrong = {f"position {position}": what for position, what in bad.items()}
+        for key, stored_rows in contract.grouped(
+            row for n, row in enumerate(rows) if n not in referred
+        ).items():
+            wrong |= differences(connection, key, stored_rows)
         if wrong:
             log.error("receipt %s not closed, the ledger differs: %s", receipt_id, wrong)
             return False
@@ -141,7 +146,7 @@ def settle(connection: Connection, receipt_id: UUID) -> bool:
             # An audited response has one stream, and may have no row at all.
             key = adapter.stream_key(job.work)
             stream_id = lock_stream(connection, key)
-            audit.save(connection, receipt_id, stream_id, window, collect(streams.get(key, [])))
+            audit.save(connection, receipt_id, stream_id, window, collect(row for _, row in rows))
         finish(connection, receipt_id, "delivered", None)
         return True
 

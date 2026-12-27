@@ -46,7 +46,8 @@ from tenerife.messaging.contract import parse, raw_messages
 from tenerife.messaging.relay import KafkaSender, relay_next
 from tenerife.providers.cabildo import V1
 from tenerife.storage import outbox, replay
-from tenerife.storage.ledger import _content, connect
+from tenerife.storage.ledger import connect
+from tenerife.storage.ledger import content as content_of
 from tenerife.storage.rebuild import rebuild
 from tenerife.storage.receipts import save
 from tenerife.storage.verify import verify
@@ -145,7 +146,7 @@ def test_the_real_way_gives_the_same_ledger_as_the_direct_one(
     for work, received_at, stored, receipt_id in jobs:
         parsed = parse(V1, work, stored, receipt_id, received_at)
         every: list[Row] = [*parsed.rows, *parsed.missing, *parsed.quarantined]
-        direct += [(row.event_id, _content(row)) for row in every]
+        direct += [(row.event_id, content_of(row)) for row in every]
     assert sorted(direct) == [(event_id, text) for event_id, _, text in rows]
     assert ("raw", "15.60", "ºC") in [row[3:] for row in view]
 

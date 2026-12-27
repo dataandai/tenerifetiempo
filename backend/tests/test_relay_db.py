@@ -138,14 +138,14 @@ def test_an_unclear_refusal_is_repeated_for_ever_but_rarely(db: Database) -> Non
 def test_a_response_that_cannot_be_turned_into_messages_does_not_stop_the_relay(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    broker, original = Broker(), contract.raw_messages
+    broker, original = Broker(), contract.messages_of
 
-    def fails(adapter, work, *rest):  # type: ignore[no-untyped-def]
+    def fails(items, work, *rest):  # type: ignore[no-untyped-def]
         if work["station"] == "1":
             raise UnicodeEncodeError("utf-8", "x", 0, 1, "a programming error")
-        return original(adapter, work, *rest)
+        return original(items, work, *rest)
 
-    monkeypatch.setattr(relay, "raw_messages", fails)
+    monkeypatch.setattr(relay, "messages_of", fails)
     with connect(db.app) as c:
         a, b = receive(c, "1"), receive(c, "2")
         rounds(c, broker, 3)

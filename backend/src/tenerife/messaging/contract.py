@@ -14,14 +14,14 @@ the sink makes the expected message from it again and accepts nothing else
 """
 
 import json
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from tenerife.domain.model import ParsedReadings, QuarantinedRow, Row, SourceRow, collect
-from tenerife.providers.base import Adapter
+from tenerife.providers.base import Adapter, SourceItem
 from tenerife.storage.ledger import StreamKey
 
 SCHEMA = "1"
@@ -61,7 +61,12 @@ def expected(
     adapter: Adapter, work: Mapping[str, str], body: bytes, receipt_id: UUID, received_at: datetime
 ) -> list[dict[str, str | None]]:
     """The one right message for every row, by position. ResponseError if there are none."""
-    items = adapter.split(work, body)
+    return messages_of(adapter.split(work, body), work, receipt_id, received_at)
+
+
+def messages_of(
+    items: Sequence[SourceItem], work: Mapping[str, str], receipt_id: UUID, received_at: datetime
+) -> list[dict[str, str | None]]:
     messages = []
     for index, item in enumerate(items):
         row: str | None = json.dumps(item.content, ensure_ascii=False)
@@ -92,7 +97,15 @@ def raw_messages(
     adapter: Adapter, work: Mapping[str, str], body: bytes, receipt_id: UUID, received_at: datetime
 ) -> Iterator[tuple[bytes, bytes]]:
     """(key, value) for every row. Repeating it gives the same bytes."""
-    for message in expected(adapter, work, body, receipt_id, received_at):
+    return encoded(adapter, expected(adapter, work, body, receipt_id, received_at))
+
+
+def encoded(
+    adapter: Adapter, source: Sequence[Mapping[str, str | None]], without: Set[int] = frozenset()
+) -> Iterator[tuple[bytes, bytes]]:
+    for position, message in enumerate(source):
+        if position in without:
+            continue
         # One key per stream: its rows stay in one partition, in order.
         stream = stream_of(adapter, message)
         key = "/".join([stream.provider, stream.station, stream.sensor, stream.measurement])
@@ -167,9 +180,20 @@ def by_stream(
     adapter: Adapter, source: Sequence[Mapping[str, str | None]]
 ) -> dict[StreamKey, list[Row]]:
     """Every row of a response, where it belongs."""
+    return grouped(rows_of(adapter, source))
+
+
+def rows_of(
+    adapter: Adapter, source: Sequence[Mapping[str, str | None]]
+) -> list[tuple[StreamKey, Row]]:
+    """By position."""
+    return [(stream_of(adapter, message), source_row(adapter, message)) for message in source]
+
+
+def grouped(rows: Iterable[tuple[StreamKey, Row]]) -> dict[StreamKey, list[Row]]:
     found: dict[StreamKey, list[Row]] = {}
-    for message in source:
-        found.setdefault(stream_of(adapter, message), []).append(source_row(adapter, message))
+    for key, row in rows:
+        found.setdefault(key, []).append(row)
     return found
 
 

@@ -21,6 +21,7 @@ from confluent_kafka import Consumer, KafkaException, Message
 from psycopg import Connection
 
 from tenerife.domain.model import QuarantinedRow, Row, collect
+from tenerife.ingestion.metrics import Metrics
 from tenerife.messaging import contract
 from tenerife.messaging.contract import RESULT_TOPIC, BadMessage, Result, read_result
 from tenerife.messaging.run import until_stopped, with_database
@@ -150,7 +151,12 @@ def _reject(connection: Connection, message: Message, reason: str) -> None:
     )
 
 
-def step(connection: Connection, source: Consumer, wait_seconds: float = 1.0) -> int:
+def step(
+    connection: Connection,
+    source: Consumer,
+    wait_seconds: float = 1.0,
+    metrics: Metrics | None = None,
+) -> int:
     """Store one batch, then acknowledge it. Never the other way round.
 
     After a KafkaException the good messages are safe, but ``source`` is not to
@@ -159,8 +165,12 @@ def step(connection: Connection, source: Consumer, wait_seconds: float = 1.0) ->
     received = source.consume(BATCH, wait_seconds)
     messages = [message for message in received if message.error() is None]
     if messages:
+        began = time.monotonic()
         store_each(connection, messages)
         source.commit(asynchronous=False)
+        if metrics:
+            metrics.seen("batch_duration", time.monotonic() - began)
+            metrics.add("messages_stored", len(messages))
     for message in received:
         if (error := message.error()) is not None:
             raise KafkaException(error)
@@ -171,15 +181,15 @@ def run(
     connection: Connection, connect_kafka: Callable[[], Consumer], stopping: list[bool]
 ) -> None:
     """A database error ends it: the batch is not acknowledged, and a new consumer gets it."""
-    started_at, beaten = datetime.now(UTC), 0.0
+    started_at, beaten, metrics = datetime.now(UTC), 0.0, Metrics()
     source = connect_kafka()
     try:
         while not stopping:
             if time.monotonic() - beaten > BEAT_SECONDS:
-                beat(connection, "sink", started_at, {})
+                beat(connection, "sink", started_at, metrics.report())
                 beaten = time.monotonic()
             try:
-                step(connection, source)
+                step(connection, source, metrics=metrics)
             except KafkaException as error:
                 # Seen when the broker restarts: the old consumer reports one error and
                 # then stays silent for ever. A new one reads the unacknowledged rows again.

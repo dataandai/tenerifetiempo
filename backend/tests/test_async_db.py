@@ -358,7 +358,7 @@ def test_a_fault_of_this_program_keeps_the_body_and_the_others_go_on(
             await until(lambda: receipts(db, "aemet") == 17)
 
     asyncio.run(go())
-    assert count(db, "SELECT count(*) FROM queue.outbox") == 16
+    assert count(db, "SELECT count(*) FROM queue.outbox") == 17  # for a repaired program
     assert count(db, "SELECT count(*) FROM queue.resource WHERE last_error LIKE 'internal%'") == 1
     assert count(db, "SELECT count(*) FROM ledger.receipt WHERE body_sha256 IS NULL") == 0
     assert count(db, "SELECT circuit FROM queue.quota WHERE provider = 'aemet'") == "closed"

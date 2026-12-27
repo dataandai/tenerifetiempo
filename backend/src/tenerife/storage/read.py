@@ -10,10 +10,13 @@ from psycopg.rows import class_row
 from tenerife.domain.day import Missing, Point, Summary, summarise
 from tenerife.domain.freshness import FRESH, Freshness, freshness
 
+from .reuse import REFERRING
+
 _ID = re.compile(r"([1-9][0-9]{0,17})-([0-9]{8}T[0-9]{6}Z)")
 
 # When the first response stating the accepted claim had fully arrived. A conflict has none.
 _RECEIVED = """(SELECT min(r.received_at) FROM ledger.assertion a
+    -- Without the references: they never point to a later response.
     JOIN ledger.source_row e USING (assertion_id)
     JOIN ledger.receipt r ON r.receipt_id = split_part(e.event_id, '/', 1)::uuid
     WHERE (a.stream_id, a.observed_at, a.status) = (o.stream_id, o.observed_at, o.state)
@@ -279,8 +282,10 @@ def observation(connection: Connection, stream_id: int, at: datetime) -> Observa
                 "SELECT a.status, a.value_text, a.unit, min(r.received_at) AS first_received_at,"
                 " max(r.received_at) AS last_received_at,"
                 " count(DISTINCT r.receipt_id) AS responses FROM ledger.assertion a"
-                " JOIN ledger.source_row e USING (assertion_id)"
-                " JOIN ledger.receipt r ON r.receipt_id = split_part(e.event_id, '/', 1)::uuid"
+                " JOIN ledger.source_row e USING (assertion_id) CROSS JOIN LATERAL"
+                "  (SELECT split_part(e.event_id, '/', 1)::uuid AS receipt_id"
+                f"  UNION ALL {REFERRING}) said"
+                " JOIN ledger.receipt r USING (receipt_id)"
                 " WHERE (a.stream_id, a.observed_at) = (%s, %s)"
                 " GROUP BY a.assertion_id ORDER BY first_received_at, a.assertion_id",
                 [stream_id, at],

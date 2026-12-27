@@ -20,6 +20,7 @@ from tenerife.providers.base import UnknownAdapter
 from tenerife.providers.registry import adapter_for
 from tenerife.storage import read
 from tenerife.storage.ledger import connect
+from tenerife.storage.reuse import REFERRING, references
 
 
 def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[str], list[str]]:
@@ -47,17 +48,24 @@ def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[st
         digest,
         body,
         work,
+        referred,
+        revision,
     ) in connection.execute(
         "SELECT r.receipt_id, r.provider, e.event_id, e.route, a.status, a.value_text, a.unit,"
-        " r.received_at, r.url, r.body_sha256, b.body, x.payload FROM ledger.assertion a"
+        " r.received_at, r.url, r.body_sha256, b.body, x.payload, said.row_no, a.revision"
+        " FROM ledger.assertion a"
         " JOIN ledger.source_row e USING (assertion_id)"
-        " JOIN ledger.receipt r ON r.receipt_id = split_part(e.event_id, '/', 1)::uuid"
+        " CROSS JOIN LATERAL (SELECT split_part(e.event_id, '/', 1)::uuid AS receipt_id,"
+        "  NULL::bigint AS row_no"
+        f"  UNION ALL SELECT f.receipt_id, e.row_no FROM ({REFERRING}) f) said"
+        " JOIN ledger.receipt r ON r.receipt_id = said.receipt_id"
         " JOIN ledger.raw_body b ON b.sha256 = r.body_sha256"
         " JOIN queue.outbox x ON x.receipt_id = r.receipt_id"
         " WHERE (a.stream_id, a.observed_at) = (%s, %s) ORDER BY r.received_at",
         [stream_id, at],
     ):
-        stored = Fact(at, FactStatus(status), None if text is None else ReportedValue(text, unit))
+        value = None if text is None else ReportedValue(text, unit)
+        stored = Fact(at, FactStatus(status), value, revision)
         facts.add(stored)
         # Read the original bytes again, as if they had just arrived.
         try:
@@ -66,6 +74,10 @@ def trace(connection: Connection, stream_id: int, at: datetime) -> tuple[list[st
             problems.append(f"receipt {receipt_id}: {error}")
             continue
         parsed = parse(adapter, work, body, receipt_id, received_at)
+        if referred is not None:  # the occurrence itself has no row: which position is it?
+            items = adapter.split(work, body)
+            places = [p for p, row in references(connection, receipt_id).items() if row == referred]
+            event_id, route = f"{receipt_id}/{items[places[0]].locator}", f"same as row {referred}"
         again = [row.fact for row in parsed.rows if row.event_id == event_id]
         if hashlib.sha256(body).digest() != digest:
             problems.append(f"receipt {receipt_id}: body does not match its SHA-256")

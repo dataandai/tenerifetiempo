@@ -10,6 +10,7 @@ A response that Kafka or this program refuses waits on its own; the others go on
 While Kafka itself is away, nothing is counted against any response.
 
 Needs TENERIFE_DATABASE_URL (app role) and TENERIFE_KAFKA (host:port).
+TENERIFE_DEDUP_MODE: off (default), shadow or active, see storage/reuse.py.
 """
 
 import logging
@@ -25,18 +26,21 @@ import psycopg
 from confluent_kafka import KafkaError, KafkaException, Message, Producer
 from psycopg import Connection
 
-from tenerife.messaging.contract import RAW_TOPIC, raw_messages
+from tenerife.ingestion.metrics import Metrics
+from tenerife.messaging.contract import RAW_TOPIC, encoded, messages_of, rows_of
 from tenerife.messaging.run import until_stopped, with_database
 from tenerife.providers.base import ResponseError, UnknownAdapter
 from tenerife.providers.registry import adapter_for
-from tenerife.storage import outbox, pacing
+from tenerife.storage import outbox, pacing, reuse
 from tenerife.storage.heartbeat import beat
 from tenerife.storage.ledger import connect
+from tenerife.storage.reuse import Mode
 
 log = logging.getLogger("tenerife.relay")
 
 IDLE_SECONDS = 1.0
 BEAT_SECONDS = 15.0
+TIDY_SECONDS = 24 * 3600.0
 STALE = timedelta(hours=1)
 ATTEMPTS = 8  # over about 20 minutes
 # These are about the message, whatever the state of the broker.
@@ -112,10 +116,14 @@ class KafkaSender:
 
 
 def relay_next(
-    connection: Connection, sender: Sender, turns: list[str] | None = None
+    connection: Connection,
+    sender: Sender,
+    turns: list[str] | None = None,
+    mode: Mode = Mode.OFF,
 ) -> str | None:
     """Send the oldest response that is due. No transaction is open while Kafka works.
 
+    ``mode``: what to do with rows that say again what is stored already (storage/reuse.py).
     ``turns``: the providers in the order of their last turn, kept here between two calls.
     KafkaException: Kafka is away. Nothing changed, the same response is next.
     """
@@ -128,10 +136,26 @@ def relay_next(
     turns.append(job.provider)
     try:
         adapter = adapter_for(job.provider, job.work)
-        messages = list(raw_messages(adapter, job.work, job.body, job.receipt_id, job.received_at))
+        items = adapter.split(job.work, job.body)
+        source = messages_of(items, job.work, job.receipt_id, job.received_at)
+        without = reuse.decide(
+            connection,
+            mode,
+            job.receipt_id,
+            job.received_at,
+            job.body,
+            adapter,
+            lambda: [
+                reuse.Position(key, row, reuse.original(job.work, item))
+                for (key, row), item in zip(rows_of(adapter, source), items, strict=True)
+            ],
+        )
+        messages = list(encoded(adapter, source, without))
     except ResponseError as error:
         outbox.finish(connection, job.receipt_id, "unusable", ascii(str(error)))
         return f"{job.receipt_id} unusable"
+    except psycopg.Error:
+        raise
     except UnknownAdapter as error:  # repeating does not help, a newer program and release do
         return _postpone(connection, job.receipt_id, str(error), 1)
     except Exception as error:  # a fault of this program, for this content only
@@ -148,7 +172,24 @@ def relay_next(
     outbox.mark_sent(connection, job.receipt_id)
     if not messages:
         outbox.settle(connection, job.receipt_id)
-    return f"{job.receipt_id} {len(messages)} rows"
+    return f"{job.receipt_id} {len(messages)} rows, {len(without)} by reference"
+
+
+class _Timed:
+    """The same sender, with its time until every message is acknowledged."""
+
+    def __init__(self, sender: Sender, metrics: Metrics) -> None:
+        self._sender, self._metrics = sender, metrics
+
+    def send(self, messages: list[tuple[bytes, bytes]]) -> None:
+        began = time.monotonic()
+        self._sender.send(messages)
+        self._metrics.seen("producer_latency", time.monotonic() - began)
+        self._metrics.add("messages_sent", len(messages))
+        self._metrics.add("bytes_sent", sum(len(key) + len(value) for key, value in messages))
+
+    def reachable(self) -> bool:
+        return self._sender.reachable()
 
 
 def _postpone(connection: Connection, receipt_id: UUID, error: str, limit: int | None) -> str:
@@ -157,15 +198,24 @@ def _postpone(connection: Connection, receipt_id: UUID, error: str, limit: int |
     return f"{receipt_id} postponed"
 
 
-def run(connection: Connection, sender: Sender, stopping: list[bool]) -> None:
+def run(
+    connection: Connection, sender: Sender, stopping: list[bool], mode: Mode = Mode.OFF
+) -> None:
+    if mode is Mode.ACTIVE:
+        reuse.require_permit(connection)
     turns: list[str] = []
-    started_at, beaten = datetime.now(UTC), 0.0
+    metrics = Metrics()
+    timed = _Timed(sender, metrics)
+    started_at, beaten, tidied = datetime.now(UTC), 0.0, 0.0
     while not stopping:
         if time.monotonic() - beaten > BEAT_SECONDS:
-            beat(connection, "relay", started_at, {})
+            beat(connection, "relay", started_at, {"dedup_mode": mode.value} | metrics.report())
             beaten = time.monotonic()
+            if beaten - tidied > TIDY_SECONDS:
+                reuse.forget_old_anchors(connection)
+                tidied = beaten
         try:
-            sent = relay_next(connection, sender, turns)
+            sent = relay_next(connection, timed, turns, mode)
         except KafkaException as error:
             log.warning("not acknowledged, will repeat: %s", error)
             time.sleep(5)
@@ -198,19 +248,25 @@ def _locked(work: Callable[[Connection], None]) -> Callable[[Connection], None]:
 def main() -> int:
     url = os.environ["TENERIFE_DATABASE_URL"]
     if sys.argv[1:] == ["run"]:
+        mode = reuse.configured()
         with connect(url) as connection:
             if not pacing.ready(connection):
                 print("the database is older than this program: migrate it first (docs/LOCAL.md)")
                 return 1
             try:
+                if mode is Mode.ACTIVE:
+                    reuse.require_permit(connection)
                 take_lock(connection)
             except OnlyOne:
                 print("another relay is running")
                 return 1
+            except reuse.NotPermitted as error:
+                print(error)
+                return 1
         sender = KafkaSender(os.environ["TENERIFE_KAFKA"])
         until_stopped(
             lambda stopping: with_database(
-                lambda: connect(url), _locked(lambda c: run(c, sender, stopping)), stopping
+                lambda: connect(url), _locked(lambda c: run(c, sender, stopping, mode)), stopping
             )
         )
         return 0
