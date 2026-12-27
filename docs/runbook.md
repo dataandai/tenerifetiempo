@@ -117,6 +117,8 @@ docker compose logs job --tail 20                      # miből indult újra a f
 
 Ha a Kafka egy választ visszautasít, az egyre ritkábban próbálkozik (10 másodperctől 15 percig), a többi közben halad. Ha a hiba biztosan magában az üzenetben van, a 8. próbálkozás után félreteszi (`parked`), és a `status` 1-es kóddal lép ki. Ha a Kafka egésze nem érhető el, egyik válasznak sem számol próbálkozást. Az okot az `outbox.last_error` mutatja, a `release` az eredeti azonosítókkal küld újra.
 
+Ismeretlen szolgáltató vagy adapterverzió esetén a válasz azonnal félretett, az ok „no adapter” kezdetű. Előbb a megfelelő programverziót kell telepíteni, utána `release`. Ha már elküldött válaszhoz hiányzik az adapter, a `resend 0` kell.
+
 Az ismételt küldésnek nincs kettős hatása. A feladatot a `job` konténer tartja életben. Adott checkpointból vagy (`none`) a legrégebbi üzenettől így indítható, leállított `job` konténer és feladat mellett:
 
 ```

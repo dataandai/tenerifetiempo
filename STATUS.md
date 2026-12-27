@@ -2,14 +2,14 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0–M4.5 kész, Ádám 2026-12-26-án élő próba után elfogadta · M5.0 forrásfelderítés kész, review-ra vár |
-| Következő ellenőrzés | Az [M5.0](review/M5.0-DISCOVERY.md) független architekturális review-ja. [R1](review/R1.md) és [R2](review/R2.md) külön review-t még nem kapott |
+| Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész, utóellenőrzésre vár |
+| Következő ellenőrzés | Az [M5.1a](review/M5.1a-RESPONSE.md) független utóellenőrzése: adapter, [ADR-006 tervezet](review/ADR-006.md), bizonyítékok. [R1](review/R1.md) és [R2](review/R2.md) külön review-t még nem kapott |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
-| Ellenőrzött kódverzió | `bd9559a` |
-| Utolsó futás | 2026-12-26: 221 alap-, 189 adatbázis-, 19 Kafka–Flink-, 66 felület- és 28 böngészős teszt PASS, ruff, mypy és tsc hibátlan |
-| Legnagyobb nyitott kérdés | Az ismételt sorok tárolása: ma kb. 870 MB/nap a PostgreSQL-ben, kiszűrve kb. 41 MB ([kapacitás](review/M5.0-CAPACITY.md)) |
-| Következő művelet | Review, majd Ádám dönt az M5.1-ről. Addig nincs megvalósítás |
+| Ellenőrzött kódverzió | `1635336` |
+| Utolsó futás | 2026-12-27: 257 alap-, 220 adatbázis-, 19 Kafka–Flink-, 66 felület- és 28 böngészős teszt PASS, ruff, mypy és tsc hibátlan |
+| Legnagyobb nyitott kérdés | Az ismételt sorok bizonyítéka és tárolása: ma kb. 870 MB/nap a PostgreSQL-ben ([ADR-006 tervezet](review/ADR-006.md), nincs bekapcsolva) |
+| Következő művelet | Utóellenőrzés, majd Ádám dönt az M5.1b-ről. Addig nincs új forrás és nincs ismétlésszűrés |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -33,7 +33,9 @@
 
 **M4.5:** a review két P0 és négy P1 tétele valós volt, mind javítva. A sink csak a tárolt válasszal egyező sort fogad el ([ADR-004](review/ADR-004.md)), egy elakadt válasz nem tartja fel a többit, visszaállítás után új adatbázis-korszak kell, és használhatatlan állomás régi száma sehol sem látszik. 256 korábbi válasz 64 167 sora utólag ellenőrizve, 0 eltérés. A fejlesztői adatbázis 2026-12-26-án 0008-ra migrálva: a sorok száma minden korábbi táblában változatlan, a `verify` 0 eltérést adott.
 
-**M5.0:** hat forrás működik valódi kéréssel, 54 új állomással és 19 új paraméterrel. Szabadon integrálható: AEMET, METAR, GRAFCAN (kulcs kell). A futó rendszer nem változott. A szkriptek a `tools/discovery/` mappában vannak.
+**M5.0:** hat forrás működik valódi kéréssel, 54 új állomásjelölttel és 19 új paraméterrel. Az AEMET önmagában 50,6-ról 59,4%-ra emeli a 3 km-es lefedettséget. Bizonyított műszerazonosság nincs, öt pár valószínű. A szkriptek a `tools/discovery/` mappában vannak.
+
+**M5.1a:** a Cabildo értelmezése adapter mögött van ([ADR-005](review/ADR-005.md)). 2925 valódi válasz 600 747 üzenete bájtra azonos a régi kóddal, két izolált adatbázis Kafka–Flink-úton 0 eltérés. Ismeretlen szolgáltató vagy verzió félreteszi a választ. Nincs migráció. A futó fejlesztői rendszer az újraindításig a régi kódot használja.
 
 **Telepítéskor (saját szerver, Ádám 2026-12-26):** a laptop csak fejlesztésre van. Méretezéshez: minden élő lekérés két nap összes sorát tárolja bizonyítékként. Mért arányból kb. 815 MB/nap a PostgreSQL-ben, a Kafkában 7 nap alatt kb. 16 GB. A korábbi 320 MB/nap téves volt. Az API-nak külön olvasó adatbázis-szerep kell, a négy programnak felügyelő, a Kafkának hitelesítés, a `relay status`-hoz riasztás. A `queue.task` is folyamatosan nő. Megőrzési szabály kell, de a régi `done` feladatok törlése újrakéretné a lefedett napokat.
 
