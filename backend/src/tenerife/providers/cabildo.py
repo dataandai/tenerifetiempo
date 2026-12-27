@@ -123,6 +123,11 @@ def parse_row(
 
 def split_rows(body: bytes, station_id: str, sensor_id: str) -> list[Any]:
     """The rows in source order, numbers as their exact text."""
+    return _open(body, station_id, sensor_id)[0]
+
+
+def _open(body: bytes, station_id: str, sensor_id: str) -> tuple[list[Any], object]:
+    """The rows, and everything of the response that stands around them."""
     try:
         readings = loads_exact(body)["readings"]
         station = readings["id_weatherstation"]
@@ -135,7 +140,9 @@ def split_rows(body: bytes, station_id: str, sensor_id: str) -> list[Any]:
         raise ResponseError(f"asked for {(station_id, sensor_id)}, got {found}")
     if not isinstance(values, list):
         raise ResponseError("values is not a list")
-    return values
+    station_part = {name: value for name, value in readings.items() if name != "sensors"}
+    sensor_part = {name: value for name, value in sensor.items() if name != "values"}
+    return values, [station_part, sensor_part]
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,13 +164,15 @@ class CabildoV1:
         )
 
     def split(self, work: Mapping[str, str], body: bytes) -> list[SourceItem]:
+        values, around = _open(body, work["station"], work["sensor"])
         return [
             SourceItem(
                 locator(index),
                 item.get("observation_date") if isinstance(item, dict) else None,
                 item,
+                around=around,
             )
-            for index, item in enumerate(split_rows(body, work["station"], work["sensor"]))
+            for index, item in enumerate(values)
         ]
 
     def read(

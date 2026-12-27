@@ -72,7 +72,9 @@ def sources(providers: Sequence[str]) -> list[Source]:
             )
             for station in AEMET
         ],
-        metar.PROVIDER: [Source(metar.PROVIDER, metar.URL, version, timedelta(minutes=10))],
+        metar.PROVIDER: [
+            Source(metar.PROVIDER, metar.URL, {"adapter": "2"}, timedelta(minutes=10))
+        ],
         air.PROVIDER: [Source(air.PROVIDER, air.URL, version, timedelta(hours=1))],
     }
     return [source for provider in providers for source in known[provider]]

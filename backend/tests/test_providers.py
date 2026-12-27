@@ -10,7 +10,8 @@ import pytest
 from tenerife.domain.model import MissingRow, QuarantinedRow, Row, SourceRow
 from tenerife.messaging.contract import by_stream, expected, parse, raw_messages
 from tenerife.providers import aemet, air, metar
-from tenerife.providers.base import Adapter, ResponseError
+from tenerife.providers.base import Adapter, EmptyResponse, ResponseError
+from tenerife.providers.metar_text import read_report
 from tenerife.providers.stations import AEMET, STATIONS, public_id, shown
 
 NOW = datetime(2026, 1, 15, 12, 40, tzinfo=UTC)
@@ -92,7 +93,13 @@ def test_aemet_another_answer_is_unusable(body: str) -> None:
         read(aemet.V1, IZANA, body)
 
 
-def report(change: dict[str, Any], station: str = "GCXO", text: str = "151200Z") -> dict[str, Any]:
+def report(
+    change: dict[str, Any],
+    station: str = "GCXO",
+    text: str = "151200Z",
+    wind: str = "12011KT",
+    degrees: str = "14/09",
+) -> dict[str, Any]:
     base = {
         "icaoId": station,
         "obsTime": 1768478400,
@@ -102,14 +109,20 @@ def report(change: dict[str, Any], station: str = "GCXO", text: str = "151200Z")
         "wspd": 11,
         "altim": 1030,
         "visib": "6+",
-        "rawOb": f"METAR {station} {text} 12011KT 9999 14/09 Q1030 NOSIG",
+        "rawOb": f"METAR {station} {text} {wind} 9999 {degrees} Q1030 NOSIG",
     }
     return base | change
 
 
-def test_metar_two_airports_in_one_answer() -> None:
-    body = json.dumps([report({"wgst": 25}), report({"temp": 0}, "GCTS")])
-    assert read(metar.V1, WORK, body) == {
+@pytest.mark.parametrize("adapter", [metar.V1, metar.V2])
+def test_metar_two_airports_in_one_answer(adapter: Adapter) -> None:
+    body = json.dumps(
+        [
+            report({"wgst": 25}, wind="12011G25KT"),
+            report({"temp": 0}, "GCTS", degrees="M00/M02"),
+        ]
+    )
+    assert read(adapter, WORK, body) == {
         ("GCXO", "TEMP"): ["15T12:00 14 °C"],
         ("GCXO", "WSP"): ["15T12:00 11 kt"],
         ("GCXO", "WDR"): ["15T12:00 120 °"],
@@ -140,6 +153,139 @@ def test_metar_the_two_times_must_agree() -> None:
     assert set(map(tuple, found.values())) == {("time_disagrees",)}
     found = read(metar.V1, WORK, json.dumps([report({"obsTime": "soon"})]))
     assert set(map(tuple, found.values())) == {("time_malformed",)}
+
+
+def metar_v2(change: dict[str, Any], now: datetime = NOW, **text: Any) -> dict[str, str]:
+    found = read(metar.V2, WORK, json.dumps([report(change, **text)]), now)
+    return {measurement: says for (_, measurement), (says,) in found.items()}
+
+
+GOOD = {"TEMP": "15T12:00 14 °C", "WSP": "15T12:00 11 kt", "WDR": "15T12:00 120 °"}
+
+
+def test_metar_a_number_the_report_does_not_say_was_accepted_and_is_not_any_more() -> None:
+    body = json.dumps([report({"temp": 0})])  # its text says 14/09
+    assert read(metar.V1, WORK, body)[("GCXO", "TEMP")] == ["15T12:00 0 °C"]
+    assert metar_v2({"temp": 0}) == GOOD | {"TEMP": "value_disagrees"}
+
+
+@pytest.mark.parametrize(
+    ("change", "text", "says"),
+    [
+        ({}, {}, {}),
+        ({"temp": 14.0}, {}, {"TEMP": "15T12:00 14.0 °C"}),
+        ({"temp": -4}, {"degrees": "M04/M10"}, {"TEMP": "15T12:00 -4 °C"}),
+        ({"temp": 4}, {"degrees": "M04/M10"}, {"TEMP": "value_disagrees"}),
+        ({"temp": 0}, {"degrees": "M00/M02"}, {"TEMP": "15T12:00 0 °C"}),
+        ({"temp": 0}, {"degrees": "00/M02"}, {"TEMP": "15T12:00 0 °C"}),
+        # The documented default of the service is 0: a missing temperature is not a zero.
+        ({"temp": 0}, {"degrees": "/////"}, {"TEMP": "value_disagrees"}),
+        ({"temp": None}, {"degrees": "/////"}, {"TEMP": "15T12:00 missing"}),
+        ({"temp": None}, {}, {"TEMP": "value_disagrees"}),
+        ({"temp": 14}, {"degrees": "14/"}, {}),
+        ({"wspd": 40}, {}, {"WSP": "value_disagrees"}),
+        (
+            {"wspd": None, "wdir": None},
+            {"wind": "/////KT"},
+            {"WSP": "15T12:00 missing", "WDR": "15T12:00 missing"},
+        ),
+        ({"wdir": 210}, {}, {"WDR": "value_disagrees"}),
+        ({"wdir": "VRB"}, {}, {"WDR": "value_disagrees"}),
+        (
+            {"wdir": "VRB", "wspd": 2},
+            {"wind": "VRB02KT"},
+            {"WDR": "15T12:00 missing", "WSP": "15T12:00 2 kt"},
+        ),
+        (
+            {"wdir": 0, "wspd": 2},
+            {"wind": "VRB02KT"},
+            {"WDR": "value_disagrees", "WSP": "15T12:00 2 kt"},
+        ),
+        (
+            {"wdir": 0, "wspd": 0},
+            {"wind": "00000KT"},
+            {"WDR": "15T12:00 missing", "WSP": "15T12:00 0 kt"},
+        ),
+        ({"wgst": 25}, {"wind": "12011G25KT"}, {"GUST": "15T12:00 25 kt"}),
+        ({"wgst": 25}, {}, {"GUST": "value_disagrees"}),
+        ({"wgst": 25}, {"wind": "12011G35KT"}, {"GUST": "value_disagrees"}),
+        ({}, {"wind": "12011G35KT"}, {"GUST": "value_disagrees"}),
+        # Another unit in the text, whole knots from the service: not an error.
+        ({"wspd": 21}, {"wind": "12011MPS"}, {"WSP": "15T12:00 21 kt"}),
+        ({"wspd": 11}, {"wind": "12011MPS"}, {"WSP": "value_disagrees"}),
+        ({}, {"wind": "12011KT 090V150"}, {}),
+    ],
+)
+def test_metar_every_number_is_held_against_the_report(
+    change: dict[str, Any], text: dict[str, Any], says: dict[str, str]
+) -> None:
+    assert metar_v2(change, **text) == GOOD | says
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "METAR GCXO 151200Z 12011KT 9999 14/09 Q1030 NOSIG",
+        "SPECI GCXO 151200Z 12011KT 9999 14/09 Q1030",
+        "METAR COR GCXO 151200Z 12011KT 9999 14/09 Q1030",
+        "METAR GCXO 151200Z COR 12011KT 9999 14/09 Q1030=",
+        "METAR GCXO 151200Z AUTO 12011KT 9999 14/09 Q1030",
+        "GCXO 151200Z 12011KT 9999 14/09 Q1030",
+        "METAR GCXO 151200Z 12011KT 9999 14/09 Q1030 TEMPO 30020G35KT",
+        "METAR GCXO 151200Z 12011KT 9999 14/09 Q1030 RMK AO2 T01440090",
+    ],
+)
+def test_metar_all_the_usual_forms_say_the_same(form: str) -> None:
+    assert metar_v2({"rawOb": form}) == GOOD
+
+
+def test_metar_tenths_only_where_the_report_has_them() -> None:
+    form = "METAR GCXO 151200Z 12011KT 9999 14/09 Q1030 RMK AO2 T01440090"
+    assert metar_v2({"temp": 14.4, "rawOb": form})["TEMP"] == "15T12:00 14.4 °C"
+    assert metar_v2({"temp": 14.4})["TEMP"] == "value_disagrees"
+
+
+def test_metar_a_report_of_another_airport_is_not_used() -> None:
+    form = "METAR GCLP 151200Z 12011KT 9999 14/09 Q1030"
+    assert set(metar_v2({"rawOb": form}).values()) == {"report_unreadable"}
+    form = "METAR GCXO 151200Z 12011KT 14/09 Q1030 METAR GCXO 151200Z 20011KT 10/09 Q1030"
+    assert set(metar_v2({"rawOb": form}).values()) == {"report_unreadable"}
+
+
+@pytest.mark.parametrize(
+    ("at", "text", "received", "good"),
+    [
+        ("2026-01-31T23:30", "312330Z", "2026-02-01T00:05", True),
+        ("2025-12-31T23:30", "312330Z", "2026-01-01T00:05", True),
+        ("2026-01-31T23:30", "010000Z", "2026-02-01T00:05", False),
+        # The same day and hour one month earlier: the text alone would agree.
+        ("2025-12-15T12:00", "151200Z", "2026-01-15T12:05", False),
+    ],
+)
+def test_metar_turn_of_month_and_year(at: str, text: str, received: str, good: bool) -> None:
+    epoch = int(datetime.fromisoformat(at).replace(tzinfo=UTC).timestamp())
+    now = datetime.fromisoformat(received).replace(tzinfo=UTC)
+    found = metar_v2({"obsTime": epoch}, now, text=text)
+    assert (found["TEMP"] == f"{at[8:]} 14 °C") is good
+    assert good or set(found.values()) == {"time_disagrees"}
+
+
+def test_metar_nil_and_nonsense() -> None:
+    nil = {"temp": None, "wdir": None, "wspd": None, "rawOb": "METAR GCXO 151200Z NIL"}
+    assert set(metar_v2(nil).values()) == {"15T12:00 missing"}
+    assert set(metar_v2(nil | {"temp": 0}).values()) == {"15T12:00 missing", "value_disagrees"}
+    assert read_report("") is None
+    assert read_report("Service unavailable") is None
+
+
+def test_an_empty_answer_is_not_a_damaged_one() -> None:
+    for adapter, work, body in (
+        (metar.V2, WORK, "[]"),
+        (aemet.V1, IZANA, "[]"),
+        (air.V1, WORK, '{"parameters":[],"datasets":[]}'),
+    ):
+        with pytest.raises(EmptyResponse):
+            read(adapter, work, body)
 
 
 @pytest.mark.parametrize("body", ["[]", "{}", "", json.dumps([report({}, "GCLP")])])
@@ -225,6 +371,7 @@ def test_air_a_summer_time_is_not_guessed(at: str, now: datetime) -> None:
     [
         (aemet.V1, IZANA, f"[{hour(rest=',"ta":15.60,"hr":null')}]"),
         (metar.V1, WORK, json.dumps([report({"wdir": "VRB"}), report({}, "GCTS")])),
+        (metar.V2, WORK, json.dumps([report({"wdir": "VRB"}), report({}, "GCTS")])),
         (air.V1, WORK, air_body(network((39, 83, NOON, 15.6, "T"), (1, 83, NOON, None, "N")))),
     ],
 )

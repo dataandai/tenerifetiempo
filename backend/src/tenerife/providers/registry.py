@@ -7,7 +7,7 @@ from tenerife.providers.base import Adapter, UnknownAdapter
 
 ADAPTERS: dict[tuple[str, str], Adapter] = {
     (adapter.provider, adapter.version): adapter
-    for adapter in (cabildo.V1, aemet.V1, metar.V1, air.V1)
+    for adapter in (cabildo.V1, aemet.V1, metar.V1, metar.V2, air.V1)
 }
 # Work stored without the name of a version, by provider. Closed list: a new provider
 # always writes ``adapter`` into its work. Cabildo still does not, so that the program

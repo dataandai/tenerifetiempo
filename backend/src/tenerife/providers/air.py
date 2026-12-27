@@ -16,7 +16,7 @@ from typing import Any
 from tenerife.domain.model import Fact, FactStatus, MissingRow, QuarantinedRow, Row, SourceRow
 from tenerife.domain.reading import InvalidReading, loads_exact, select_reading
 from tenerife.domain.times import CANARY, InvalidTime, parse_observed_at, utc_candidates
-from tenerife.providers.base import ResponseError, SourceItem
+from tenerife.providers.base import EmptyResponse, ResponseError, SourceItem
 from tenerife.storage.ledger import StreamKey
 
 PROVIDER = "air"
@@ -49,6 +49,8 @@ PARAMETERS = {
 }
 NOT_MEASURED = frozenset({"12"})  # NOx is the sum of NO and NO2
 UNKNOWN = "unknown"
+# New in every response, or read by nobody. Any other part may change what a row means.
+_PASSING = {"generatedAt", "referenceTimestamp", "datasets", "stations", "parameters"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,10 +72,14 @@ class AirV1:
     def split(self, work: Mapping[str, str], body: bytes) -> list[SourceItem]:
         try:
             found = loads_exact(body)
-            units = _units(found["parameters"])
+            described = _described(found["parameters"])
+            units = _units(described)
             datasets = found["datasets"]
-            if not isinstance(datasets, list) or not datasets:
+            if datasets == []:
+                raise EmptyResponse("no datasets")
+            if not isinstance(datasets, list):
                 raise ResponseError("no datasets")
+            frame = {name: value for name, value in found.items() if name not in _PASSING}
             items = []
             for index, row in enumerate(datasets):
                 station, parameter = str(row["stationId"]), str(row["parameterId"])
@@ -91,6 +97,7 @@ class AirV1:
                             "alias": PARAMETERS.get(parameter, UNKNOWN),
                             "unit": units.get((station, parameter, technique), UNKNOWN),
                         },
+                        around=[frame, described.get((station, parameter, technique))],
                     )
                 )
         except (ValueError, KeyError, TypeError, AttributeError) as error:
@@ -121,13 +128,21 @@ class AirV1:
         return SourceRow(event_id, Fact(observed_at, FactStatus.RAW, reading.value))
 
 
-def _units(parameters: list[dict[str, Any]]) -> dict[tuple[str, str, str], str]:
-    """The unit the response itself gives. None at all if it gives two different ones."""
-    found: dict[tuple[str, str, str], set[str]] = {}
+type Sensor = tuple[str, str, str]  # station, parameter, technique
+
+
+def _described(parameters: list[dict[str, Any]]) -> dict[Sensor, list[dict[str, Any]]]:
+    found: dict[Sensor, list[dict[str, Any]]] = {}
     for row in parameters:
         key = (str(row["stationId"]), str(row["parameter"]["id"]), str(row["technique"]["id"]))
-        found.setdefault(key, set()).add(str(row["unit"]["symbol"]))
-    return {key: units.pop() for key, units in found.items() if len(units) == 1}
+        found.setdefault(key, []).append(row)
+    return found
+
+
+def _units(described: Mapping[Sensor, list[dict[str, Any]]]) -> dict[Sensor, str]:
+    """The unit the response itself gives. None at all if it gives two different ones."""
+    units = {key: {str(row["unit"]["symbol"]) for row in rows} for key, rows in described.items()}
+    return {key: found.pop() for key, found in units.items() if len(found) == 1}
 
 
 V1 = AirV1()

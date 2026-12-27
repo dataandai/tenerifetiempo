@@ -2,17 +2,23 @@
 
 The numbers are those of the report: whole degrees and whole knots. ``obsTime`` must be
 the time in the original report text too, otherwise the row is not used.
+
+Version 2 also holds every number against the text of the report. That is not a formality:
+the service documents 0 as the default of ``temp``, so a missing temperature can look like
+a measured 0. Version 1 stays for the responses that were stored with it.
 """
 
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from tenerife.domain.model import Fact, FactStatus, MissingRow, QuarantinedRow, Row, SourceRow
 from tenerife.domain.reading import InvalidReading, JsonNumber, loads_exact, select_reading
 from tenerife.domain.times import InvalidTime, parse_observed_at
-from tenerife.providers.base import ResponseError, SourceItem
+from tenerife.providers.base import EmptyResponse, ResponseError, SourceItem
+from tenerife.providers.metar_text import Claim, Said, read_report
 from tenerife.storage.ledger import StreamKey
 
 PROVIDER = "metar"
@@ -29,6 +35,8 @@ FIELDS = {
     "wdir": ("WDR", "°", "mean-10min"),
     "wgst": ("GUST", "kt", "max-10min"),
 }
+# The text of a report has no month. An old one cannot prove its date.
+OLDEST = timedelta(days=2)
 _REPORT_TIME = re.compile(r"\b[A-Z]{4} ([0-9]{2})([0-9]{2})([0-9]{2})Z\b")
 
 
@@ -53,7 +61,9 @@ class MetarV1:
             reports = loads_exact(body)
         except ValueError as error:
             raise ResponseError(f"unexpected response: {error!r}") from error
-        if not isinstance(reports, list) or not reports:
+        if reports == []:
+            raise EmptyResponse("no report")
+        if not isinstance(reports, list):
             raise ResponseError("not a list of reports")
         items = []
         for index, report in enumerate(reports):
@@ -61,8 +71,7 @@ class MetarV1:
                 raise ResponseError(f"report {index} is not from {STATIONS}")
             common = {name: report.get(name) for name in ("obsTime", "rawOb")}
             for field, (alias, unit, _) in FIELDS.items():
-                # A report without a gust says there was none. The others belong to it.
-                if field == "wgst" and report.get(field) is None:
+                if self._left_out(field, report):
                     continue
                 content = common | {field: report.get(field)}
                 if field == "wdir":
@@ -78,9 +87,14 @@ class MetarV1:
                             "alias": alias,
                             "unit": unit,
                         },
+                        record=report,
                     )
                 )
         return items
+
+    def _left_out(self, field: str, report: Mapping[str, object]) -> bool:
+        # A report without a gust says there was none. The others belong to it.
+        return field == "wgst" and report.get(field) is None
 
     def read(
         self, event_id: str, content: object, work: Mapping[str, str], received_at: datetime
@@ -114,4 +128,57 @@ def _plain(epoch: object) -> str | None:
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class MetarV2(MetarV1):
+    """As version 1, but a number the report itself does not say is quarantined."""
+
+    version: str = "2"
+
+    def _left_out(self, field: str, report: Mapping[str, object]) -> bool:
+        if field != "wgst" or report.get(field) is not None:
+            return False
+        said = read_report(str(report.get("rawOb")))
+        return said is None or not said.gust  # a gust that only the text has is no silence
+
+    def read(
+        self, event_id: str, content: object, work: Mapping[str, str], received_at: datetime
+    ) -> Row:
+        row = MetarV1.read(self, event_id, content, work, received_at)
+        if isinstance(row, QuarantinedRow):
+            return row
+        assert isinstance(content, dict)
+        at = row.fact.observed_at if isinstance(row, SourceRow) else row.observed_at
+        if received_at - at > OLDEST:
+            return QuarantinedRow(event_id, "time_disagrees", f"time_disagrees: {at} is too old")
+        text = str(content["rawOb"])
+        said = read_report(text)
+        if said is None or said.station != work["station"]:
+            detail = f"report_unreadable: not one report of {work['station']}: {text[:120]!r}"
+            return QuarantinedRow(event_id, "report_unreadable", detail)
+        field = work["sensor"]
+        if not _agrees(content[field], _claim(said, field)):
+            detail = f"value_disagrees: {field} {content[field]!r}, the report: {text[:120]!r}"
+            return QuarantinedRow(event_id, "value_disagrees", detail)
+        return row
+
+
+def _claim(said: Said, field: str) -> Claim:
+    return {
+        "temp": said.temperature,
+        "wdir": said.direction,
+        "wspd": said.speed,
+        "wgst": said.gust,
+    }[field]
+
+
+def _agrees(token: object, claim: Claim) -> bool:
+    if token is None or token == "":
+        return not claim
+    if token == "VRB":
+        return "VRB" in claim
+    # select_reading has already refused everything that is not a plain number.
+    return Decimal(str(token)) in claim
+
+
 V1 = MetarV1()
+V2 = MetarV2()

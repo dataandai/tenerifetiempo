@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from tenerife.domain.model import Fact, FactStatus, MissingRow, QuarantinedRow, Row, SourceRow
 from tenerife.domain.reading import InvalidReading, loads_exact, select_reading
 from tenerife.domain.times import InvalidTime, parse_observed_at
-from tenerife.providers.base import ResponseError, SourceItem
+from tenerife.providers.base import EmptyResponse, ResponseError, SourceItem
 from tenerife.storage.ledger import StreamKey
 
 PROVIDER = "aemet"
@@ -72,7 +72,9 @@ class AemetV1:
             records = loads_exact(body, "latin-1")
         except ValueError as error:
             raise ResponseError(f"unexpected response: {error!r}") from error
-        if not isinstance(records, list) or not records:
+        if records == []:
+            raise EmptyResponse("no record")
+        if not isinstance(records, list):
             raise ResponseError("not a list of records")
         items = []
         for index, record in enumerate(records):
@@ -87,6 +89,7 @@ class AemetV1:
                             _plain(at),
                             {"fint": at, field: record[field]},
                             {"station": station, "sensor": field, "alias": alias, "unit": unit},
+                            record=record,
                         )
                     )
         return items

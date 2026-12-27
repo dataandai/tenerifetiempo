@@ -175,10 +175,11 @@ def test_every_answer_is_queued_and_a_restart_asks_nothing_twice(db: Database) -
 
 
 def fill(c: Connection) -> None:
-    reports = json.dumps([report({}), report({"temp": 19}, "GCTS")]).encode()
+    reports = json.dumps([report({}), report({"temp": 19}, "GCTS", degrees="19/06")]).encode()
     rows = network((1, 83, NOON, 15.6, "T"), (43, 83, NOON, None, "N")).encode()
-    for provider, body in (("metar", reports), ("air", rows)):
-        take(c, only(provider), lambda _, body=body: httpx.Response(200, content=body))  # type: ignore[misc]
+    take(c, only("air"), lambda _: httpx.Response(200, content=rows))
+    # The text of a report has no month, so this one must also have arrived that day.
+    save(c, "metar", Attempt(metar.URL, NOW, NOW, 200, reports), {"adapter": "2"})
     take(c, only("aemet", "C430E"), ok)
     # The Cabildo has a station 1 too, somewhere else.
     work = {"station": "1", "sensor": "5", "alias": "TEMP", "unit": "ºC"}
@@ -255,7 +256,11 @@ def test_the_addresses_hold_no_secret() -> None:
     every = sources(["aemet", "metar", "air"])
     assert len({s.url for s in every}) == len(every) == 19
     assert {s.url for s in every} >= {metar.URL, air.URL, IZANA}
-    assert all(s.work["adapter"] == "1" for s in every)
+    assert {(s.provider, s.work["adapter"]) for s in every} == {
+        ("aemet", "1"),
+        ("metar", "2"),
+        ("air", "1"),
+    }
 
 
 def test_the_aemet_station_of_the_valley_has_only_its_own_numbers(db: Database) -> None:

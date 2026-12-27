@@ -18,6 +18,10 @@ class ResponseError(Exception):
     """The body as a whole is unusable, so its rows cannot be counted."""
 
 
+class EmptyResponse(ResponseError):
+    """A right answer that has nothing in it. Not a fault of anybody."""
+
+
 class UnknownAdapter(Exception):
     """No adapter of this program may read the response. It stays open, unread.
 
@@ -35,6 +39,11 @@ class SourceItem:
     # station, sensor, alias and unit, where one response has rows of several streams.
     # None: the work of the response names them.
     names: Mapping[str, str] | None = None
+    # What else the source wrote about this row, for finding identical ones (storage/reuse.py).
+    # Never sent. ``record``: the whole original row, where ``content`` is only a part of it.
+    # ``around``: what stands outside the row and could change its meaning.
+    record: object = None
+    around: object = None
 
 
 class Adapter(Protocol):
