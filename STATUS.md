@@ -2,14 +2,14 @@
 
 | Mező | Állapot |
 |---|---|
-| Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész · M5.1b (AEMET, METAR, levegőminőség) kész és élőben fut, mindkettő külső ellenőrzésre vár · **M5.1c (aszinkron gyűjtés, ismétlésszűrés) kész, külső ellenőrzésre vár, a fejlesztői rendszeren még nem fut** |
+| Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész · M5.1b (AEMET, METAR, levegőminőség) kész és élőben fut, mindkettő külső ellenőrzésre vár · **M5.1c (aszinkron gyűjtés, ismétlésszűrés) kész, külső ellenőrzésre vár. A fejlesztői rendszeren kikapcsolt szűréssel fut** |
 | Következő ellenőrzés | [M5.1c](review/M5.1c-RESPONSE.md), R1–R8 pontok. Még az [M5.1a](review/M5.1a-RESPONSE.md), [R1](review/R1.md) és [R2](review/R2.md) is függetlenül ellenőrizendő |
 | Tulajdonosi tervjóváhagyás | Ádám 2026-12-25-én elfogadta az R0 tervet és a lépcsőzetes gyűjtést |
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
-| Ellenőrzött kódverzió | `0db7e33` |
+| Ellenőrzött kódverzió | `3362701`. A Kafka–Flink-, felület- és böngészős tesztek a `0db7e33` előtti állapoton, illetve azon futottak |
 | Utolsó futás | 2026-12-27: 338 alap-, 363 adatbázis-, 29 Kafka–Flink-, 66 felület- és 34 böngészős teszt PASS, ruff és mypy hibátlan |
 | Legnagyobb nyitott kérdés | Mikor kapcsolható be az ismétlésszűrés. Becslés: napi kb. 1000 MB helyett 77 MB ([mérések](review/M5.1c-BENCHMARK.md)) |
-| Következő művelet | Külső ellenőrzés. Ádám döntése: a 0009 és 0010 migráció a fejlesztői adatbázison, kikapcsolt szűréssel. **Addig a futó programokat nem szabad az új kóddal újraindítani** |
+| Következő művelet | Külső ellenőrzés, egynapos élő próba. Utána Ádám dönt a `shadow` módról. A fejlesztői adatbázis 2026-12-27 óta a 0010-es sémán van |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 

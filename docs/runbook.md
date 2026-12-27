@@ -229,7 +229,7 @@ Kikapcsolás: a relay újraindítása `off` móddal. A meglévő hivatkozások �
 
 ## Új források: AEMET, METAR, levegőminőség
 
-Az M5.1c indítási módja, valódi szolgáltatóval még nem futott, a 0009 és 0010 migráció kell hozzá. A Cabildo gyűjtője mellett, szolgáltatónként külön folyamatban, ugyanazzal a `TENERIFE_DATABASE_URL` értékkel. Így egyik szolgáltató vagy folyamat hibája sem állítja meg a többit. A `--provider` nélküli `run` a Cabildo. Döntések: [ADR-007](../review/ADR-007.md), [M5.1c-ASYNC](../review/M5.1c-ASYNC.md).
+A 0009 és 0010 migráció kell hozzá. A Cabildo gyűjtője mellett, szolgáltatónként külön folyamatban, ugyanazzal a `TENERIFE_DATABASE_URL` értékkel. Így egyik szolgáltató vagy folyamat hibája sem állítja meg a többit. A `--provider` nélküli `run` a Cabildo. Döntések: [ADR-007](../review/ADR-007.md), [M5.1c-ASYNC](../review/M5.1c-ASYNC.md).
 
 ```
 uv run python -m tenerife.ingestion.collector run --provider aemet   # AEMET_API_KEY is kell
