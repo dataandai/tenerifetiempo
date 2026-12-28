@@ -171,3 +171,27 @@ test("an unknown station and a dead service say so", async ({ page }) => {
   await page.goto("/#/allomas/58");
   await expect(page.getByRole("status")).toContainText("Nem érhető el a mérési szolgáltatás");
 });
+
+test("a late answer of the station left behind does not touch the one now open", async ({ page }) => {
+  await page.route("**/api/v1/stations/7/latest", async (r) => {
+    await new Promise((done) => setTimeout(done, 800));
+    await r.fulfill({ json: station() }).catch(() => undefined); // given up by the page
+  });
+  await page.route("**/api/v1/stations/aemet-C430E/latest", (r) => r.fulfill({ json: izana() }));
+  await page.route("**/api/v1/stations/aemet-C430E/history?*", (r) => r.fulfill({ json: history() }));
+  await page.goto("/#/allomas/7");
+  await expect(page.getByRole("status")).toHaveText("Betöltés…");
+  await page.evaluate(() => (location.hash = "#/allomas/aemet-C430E"));
+  await expect(page.getByRole("heading", { name: "Izaña" })).toBeVisible();
+  await page.waitForTimeout(1200);
+  await expect(page.getByRole("heading", { name: "Izaña" })).toBeVisible();
+  await expect(page.locator(".big")).toContainText("4,2");
+});
+
+test("no picture, no answer: the reason is a sentence and an error, without a number", async ({ page }) => {
+  await page.route("**/api/v1/valleys/orotava", (r) => r.abort());
+  await page.goto("/");
+  await expect(page.locator(".notice.error")).toContainText("Nincs korábbi mentett adat");
+  await expect(page.locator(".value, .valley")).toHaveCount(0);
+  await check(page, "volgy-hiba");
+});

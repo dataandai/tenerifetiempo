@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { AS_OF, valley } from "../tests/fixtures";
 
@@ -109,4 +112,32 @@ test("M4.5: after a restore every tab and the offline copy follow the new state"
   await expect(again.getByRole("status")).toContainText("Nincs kapcsolat");
   await expect(again.getByRole("status")).toContainText("állomások állapota is akkori");
   await expect(again.getByText("20,10")).toBeVisible();
+});
+
+test("a new version replaces the old one whole, and opens without a network", async ({ context, page }) => {
+  // A server of its own: the browser asks for the script of the worker by itself, past any route.
+  let version = "";
+  const types: Record<string, string> = { js: "text/javascript", css: "text/css", svg: "image/svg+xml" };
+  const server = createServer((request, answer) => {
+    const path = request.url!.split("?")[0]!;
+    if (path.startsWith("/api/")) return answer.setHeader("content-type", "application/json").end(JSON.stringify(valley()));
+    let body = readFileSync(`dist-e2e${path === "/" ? "/index.html" : path}`);
+    if (path === "/sw.js" && version)
+      body = Buffer.from(body.toString().replace(/"[0-9a-f]{16}"/, `"${version}"`));
+    answer.setHeader("content-type", types[path.split(".").at(-1)!] ?? (path === "/" ? "text/html" : "application/octet-stream"));
+    answer.setHeader("cache-control", "no-store").end(body);
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  const names = () => page.evaluate(async () => (await caches.keys()).filter((n) => n.startsWith("tenerife-app-")));
+  expect(await names()).toHaveLength(1);
+  version = "0123456789abcdef";
+  await page.evaluate(async () => void (await (await navigator.serviceWorker.ready).update()));
+  await expect.poll(names).toEqual([`tenerife-app-${version}`]);
+  server.closeAllConnections();
+  server.close();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator(".valley")).toBeVisible();
 });
