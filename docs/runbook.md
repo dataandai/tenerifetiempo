@@ -223,7 +223,7 @@ Visszafelé nincs automatikus út, mert a ledger törlése adatvesztés. Migrác
 
 ## Ismételt sorok hivatkozással (alapból kikapcsolva)
 
-A relay környezeti változója dönt: `TENERIFE_DEDUP_MODE=off|shadow|active`. Az `off` a korábbi viselkedés. A `shadow` mindent teljes úton küld, és csak feljegyzi, mit hagyna ki. Az `active` a bizonyítottan ismételt sorokat hivatkozással tárolja, ehhez a tulajdonos engedélye is kell az adatbázisban. **A fejlesztői adatbázison a külső ellenőrzés és Ádám jóváhagyása előtt nem kapcsolható be.** Részletek: [M5.1c-DEDUP](../review/M5.1c-DEDUP.md).
+A relay környezeti változója dönt: `TENERIFE_DEDUP_MODE=off|shadow|active`. Az `off` a korábbi viselkedés. A `shadow` mindent teljes úton küld, és csak feljegyzi, mit hagyna ki. Az `active` a bizonyítottan ismételt sorokat hivatkozással tárolja, ehhez a tulajdonos engedélye is kell az adatbázisban. **A fejlesztői adatbázison a `shadow` 2026-12-28 óta fut, Ádám jóváhagyásával. Az `active` a külső ellenőrzés és Ádám külön jóváhagyása előtt nem kapcsolható be.** Részletek: [M5.1c-DEDUP](../review/M5.1c-DEDUP.md).
 
 ```
 uv run python -m tenerife.storage.dedup status                                     # csak olvas
