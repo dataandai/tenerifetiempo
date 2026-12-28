@@ -111,9 +111,13 @@ def _decisions(
 
 
 def retrospective(
-    connection: Connection, target: Path, times: Sequence[datetime], known: str | datetime
+    connection: Connection,
+    target: Path,
+    times: Sequence[datetime],
+    known: str | datetime,
+    cutoff: timedelta = CUTOFF,
 ) -> Snapshot:
-    """``known``: "cutoff" keeps to what was recorded by T + 5 minutes, a time to that time.
+    """``known``: "cutoff" keeps to what was recorded by T + ``cutoff``, a time to that time.
 
     A record's time is a little before its commit, so even "cutoff" proves nothing about
     what could be read then. Hence never "as known".
@@ -125,7 +129,7 @@ def retrospective(
         now = _clock(connection)
         if isinstance(known, datetime) and known > now:
             raise SnapshotError("the limit of knowledge is in the future")
-        if max(times) + CUTOFF > now:
+        if max(times) + cutoff > now:
             raise SnapshotError("the last T is not over yet")
         found = _decisions(
             connection, min(times), max(times), known if isinstance(known, datetime) else now
@@ -138,9 +142,9 @@ def retrospective(
     listed = stations()
     for t in sorted(set(times)):
         near = [d for at in observed if t - WINDOW < at <= t for d in by_time[at]]
-        limit = t + CUTOFF if known == "cutoff" else known
+        limit = t + cutoff if known == "cutoff" else known
         assert isinstance(limit, datetime)
-        rows += select(t, limit, listed, near)
+        rows += select(t, limit, listed, near, cutoff)
     return write(
         target,
         origin="ledger",
@@ -150,6 +154,7 @@ def retrospective(
         rows=rows,
         source_terms=TERMS,
         extra={"exported_at": stamp(now)},
+        cutoff=cutoff,
     )
 
 

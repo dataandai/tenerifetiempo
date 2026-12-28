@@ -15,8 +15,8 @@ from typing import Any
 import httpx
 
 from .. import snapshot
-from ..snapshot import SnapshotError, moment, stamp
-from . import compare, extract, fixture, grids, pictures, preview, store
+from ..snapshot import SnapshotError, moment, read, stamp
+from . import compare, extract, fit, fixture, grids, pictures, preview, store, timeline
 from .catalogue import Catalogue, Raster, now
 from .choice import settle
 from .registry import PRODUCTS, SOURCES, require
@@ -205,6 +205,11 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("reconcile", help="after a crash. Deletes nothing")
     c = commands.add_parser("preview")
     c.add_argument("--out", type=Path, required=True)
+    c = commands.add_parser("timeline", help="measured points, clouds and radar together")
+    c.add_argument("--snapshot", type=Path, required=True)
+    c.add_argument("--coast", type=Path, default=Path("../../frontend/src/coast.json"))
+    c.add_argument("--without-pictures", action="store_true", help="as if no service answered")
+    c.add_argument("--out", type=Path, required=True)
     c = commands.add_parser("fixture", help="invented netCDF files")
     c.add_argument("--out", type=Path, required=True)
     c = commands.add_parser("extract", help="features for the times and places of a snapshot")
@@ -301,6 +306,12 @@ def _do(a: argparse.Namespace, catalogue: Catalogue) -> int:
         case "preview":
             a.out.parent.mkdir(parents=True, exist_ok=True)
             a.out.write_text(preview.page(catalogue, now()), "utf-8")
+            print(os.fspath(a.out))
+        case "timeline":
+            shelf = None if a.without_pictures else catalogue
+            seen = timeline.data(shelf, read(a.snapshot), fit.coast(a.coast), now())
+            a.out.parent.mkdir(parents=True, exist_ok=True)
+            a.out.write_text(timeline.page(seen), "utf-8")
             print(os.fspath(a.out))
         case "extract":
             limits = {}

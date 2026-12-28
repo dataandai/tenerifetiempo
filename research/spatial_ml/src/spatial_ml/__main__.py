@@ -1,4 +1,5 @@
-"""python -m spatial_ml fixture | benchmark | replay | export | capture | delays"""
+"""python -m spatial_ml fixture | benchmark | replay | export | capture | delays |
+cutoffs"""
 
 import os
 
@@ -9,9 +10,10 @@ for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
 import argparse  # noqa: E402
 import json  # noqa: E402
 import sys  # noqa: E402
+from datetime import timedelta  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from . import config, fixture, run, snapshot  # noqa: E402
+from . import config, cutoffs, fixture, run, snapshot  # noqa: E402
 from .delays import delays  # noqa: E402
 
 
@@ -33,6 +35,13 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--from", dest="start", required=True, help="first T, with zone")
     c.add_argument("--to", dest="end", required=True, help="after the last T, with zone")
     c.add_argument("--known", required=True, help='"cutoff" or a time with zone')
+    c.add_argument("--out", type=Path, required=True)
+    c.add_argument(
+        "--cutoff-minutes", type=int, default=5, help="only to compare, with --known cutoff"
+    )
+    c = commands.add_parser("cutoffs", help="the same targets, estimated from what was known when")
+    c.add_argument("--truth", type=Path, required=True, help="export that knows everything")
+    c.add_argument("--cut", type=Path, action="append", required=True, help="export per cut-off")
     c.add_argument("--out", type=Path, required=True)
     c = commands.add_parser("capture", help="keep what can be read just before the next cut-off")
     c.add_argument("--out", type=Path, required=True)
@@ -80,8 +89,11 @@ def _do(a: argparse.Namespace) -> int:
                         times.append(t)
                         t += snapshot.STEP
                     known = a.known if a.known == "cutoff" else snapshot.moment(a.known)
-                    kept = export.retrospective(connection, a.out, times, known)
+                    cutoff = timedelta(minutes=a.cutoff_minutes)
+                    kept = export.retrospective(connection, a.out, times, known, cutoff)
             print(json.dumps(kept.manifest, indent=1, ensure_ascii=False))
+        case "cutoffs":
+            print(cutoffs.write(a.truth, a.cut, a.out))
         case "delays":
             found_delays = delays(
                 snapshot.read(a.input), snapshot.moment(a.start), snapshot.moment(a.end)

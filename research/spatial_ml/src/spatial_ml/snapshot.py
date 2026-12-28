@@ -107,6 +107,7 @@ def select(
     limit: datetime,
     stations: Sequence[Station],
     decisions: Iterable[DecisionRow],
+    cutoff: timedelta = CUTOFF,
 ) -> list[Row]:
     """What was decided by ``limit`` about the latest measurement of (T - 10 min, T].
 
@@ -137,7 +138,7 @@ def select(
             else:
                 chosen = max(at_latest, key=lambda d: d.seq)
                 reason = _unusable(chosen, s)
-        rows.append(_row(t, s, reason, chosen))
+        rows.append(_row(t, s, reason, chosen, cutoff))
     return rows
 
 
@@ -151,10 +152,10 @@ def _unusable(d: DecisionRow, s: Station) -> str:
     return "" if s.altitude_m else "altitude_unknown"
 
 
-def _row(t: datetime, s: Station, reason: str, d: DecisionRow | None) -> Row:
+def _row(t: datetime, s: Station, reason: str, d: DecisionRow | None, cutoff: timedelta) -> Row:
     return Row(
         t=stamp(t),
-        cutoff=stamp(t + CUTOFF),
+        cutoff=stamp(t + cutoff),
         provider=s.provider,
         station=s.station,
         excluded=reason,
@@ -238,8 +239,11 @@ def write(
     rows: Sequence[Row],
     source_terms: str,
     extra: dict[str, Any] | None = None,
+    cutoff: timedelta = CUTOFF,
 ) -> Snapshot:
     """``knowledge`` says up to when decisions were looked at."""
+    if mode == AS_KNOWN and cutoff != CUTOFF:
+        raise SnapshotError("another cut-off is only for looking back")
     if mode not in (AS_KNOWN, RETROSPECTIVE):
         raise SnapshotError(f"unknown mode {mode}")
     ordered = sorted(rows, key=lambda r: (r.t, r.provider, r.station))
@@ -259,7 +263,7 @@ def write(
         "select_rule": SELECT_RULE,
         "step_minutes": STEP // timedelta(minutes=1),
         "window": "(T-10min, T]",
-        "cutoff": "T+5min",
+        "cutoff": f"T+{cutoff // timedelta(minutes=1)}min",
         "source_terms": source_terms,
         "files": {name: sha256(data) for name, data in sorted(files.items())},
     }

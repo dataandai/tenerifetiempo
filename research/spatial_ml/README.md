@@ -31,9 +31,16 @@ uv run python -m spatial_ml capture --out work/captures
 ```
 
 - `--known cutoff`: csak a T+5 percig rögzített döntések. Egy időpont: az addig rögzítettek
+- `--cutoff-minutes 30`: a T+30 percig rögzítettek, összehasonlításhoz. Az alapérték 5 maradt, a `capture` csak ezzel megy
 - `capture`: megvárja a következő határidőt, és 15 másodperccel előtte menti, ami olvasható. Csak ez `as_known`
 - `--accept-raw`: a forrás által nem ellenőrzött értékeket is elfogadja. Alapból csak az ellenőrzötteket
 - `--open-test`: megnyitja a lezárt időszakot. Minden megnyitás bekerül az `opened-tests.jsonl` fájlba
+
+Két határidő összevetése ugyanazokon az elrejtett méréseken. A `truth` a később rögzített, teljes export:
+
+```sh
+uv run python -m spatial_ml cutoffs --truth work/cut/truth --cut work/cut/t05 --cut work/cut/t30 --out work/cut/result
+```
 
 ## Műhold és radar (M7)
 
@@ -57,6 +64,8 @@ $R ingest --product eumetview-ir105 --time 2026-12-27T16:30:00Z
 $R ingest --product aemet-radar-ca        # AEMET_API_KEY, TENERIFE_DATABASE_URL
 $R ingest --product mtg-clm               # EUMETSAT_CONSUMER_KEY, EUMETSAT_CONSUMER_SECRET
 $R preview --out work/preview.html
+$R timeline --snapshot work/real/back --out work/timeline.html     # mért pontok, felhőkép, radar egy idővonalon
+$R timeline --snapshot work/real/back --without-pictures --out work/timeline-dead.html
 $R status
 
 # Valódi állomásadat mellé
@@ -70,10 +79,12 @@ $R compare --snapshot work/real/back --features work/features --reference work/r
 - **Visszaállítás:** a teljes `work/rasters` mappa másolata elég, futó program nélkül. Az eredeti nagy fájl nincs meg, csak az ellenőrzőösszege és a kivágat
 - **Megőrzés:** automatikus törlés nincs. Egy `extract` mappa a saját rácsait is tartalmazza, ezért a tár nélkül is visszajátszható
 
+Az idővonal egyetlen helyi fájl, hálózati kérése nincs. Minden réteg a saját idejét írja ki, a hiányzó felvétel helyét nem tölti ki a szomszédos. A felhőkép illeszkedését a partvonalhoz képenként méri, és kiírja, ha a kép ehhez nem elég kontrasztos. **Nyitott:** a radar vetülete és gépi időpontja, ezért az külön panelen van.
+
 ## Ellenőrzés
 
 ```sh
-uv run pytest -q                          # kb. 2 perc
+uv run pytest -q                          # kb. 3 perc
 uv run pytest -q -m db                    # előtte: docker compose -f compose.test.yaml up -d --wait
 uv run ruff check . && uv run mypy        # a mypyhoz is kell az export kiegészítés
 ```

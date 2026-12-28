@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="hu">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kísérleti idővonal</title>
+<style>
+:root { --ink: #092e55; --blue: #0768a9; --sun: #ffcc00; --muted: #42617a; font: 16px/1.4 Nunito, system-ui, sans-serif; color: var(--ink); }
+body { max-width: 1080px; margin: auto; padding: 16px; }
+h1 { margin: 0; font-size: 1.5rem; }
+.open { margin: 8px 0; padding: 10px 14px; border-radius: 12px; background: #fff2c2; color: #794500; }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 16px; align-items: start; }
+.map { position: relative; border-radius: 16px; overflow: hidden; background: #edf6fb; }
+.map svg { display: block; width: 100%; height: auto; }
+.land { fill: #fff; stroke: var(--ink); stroke-width: 0.8; }
+.over .land { fill: none; stroke: var(--sun); }
+circle { fill: var(--sun); stroke: var(--ink); stroke-width: 0.8; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--blue); color: #fff; font: inherit; font-weight: 700; }
+input[type=range] { flex: 1 1 200px; height: 44px; accent-color: var(--blue); }
+label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+:focus-visible { outline: 3px solid #963985; outline-offset: 2px; }
+dl { margin: 0; } dt { font-weight: 700; } dd { margin: 0 0 8px; }
+.gap { color: #794500; font-weight: 700; }
+small, .note { font-size: 0.875rem; color: var(--muted); }
+.radar img { width: 100%; image-rendering: pixelated; border-radius: 16px; }
+output { font-size: 1.25rem; font-weight: 700; }
+</style>
+<main>
+<h1>Mért pontok, felhőkép és radar egy idővonalon</h1>
+<p class="open">Kísérleti előnézet, nem az alkalmazás része. A képek nem mérések. Nyitott: a radar vetülete és gépi időpontja, valamint a képek megjelenítése az alkalmazásban.</p>
+<div class="controls">
+  <button id="play" type="button" aria-pressed="false">Lejátszás</button>
+  <button id="latest" type="button">Vissza a legfrissebbhez</button>
+  <input id="time" type="range" min="0" step="1" aria-label="Időpont">
+  <output id="shown" for="time"></output>
+</div>
+<div class="controls">
+  <label><input id="clouds" type="checkbox" checked> Felhőkép</label>
+  <select id="kind" aria-label="Melyik felhőkép"></select>
+  <label><input id="radar" type="checkbox" checked> AEMET-radar</label>
+</div>
+<div class="panels">
+  <div>
+    <div class="map" id="map"></div>
+    <small>Partvonal: © OpenStreetMap contributors, ODbL 1.0</small>
+    <p class="note" id="picked" role="status">Válassz egy pontot.</p>
+  </div>
+  <dl id="layers" aria-live="polite"></dl>
+  <div class="radar" id="radarbox"></div>
+</div>
+</main>
+<script>
+const D = "@DATA@";
+const $ = (id) => document.getElementById(id);
+const clock = new Intl.DateTimeFormat("hu-HU", { timeZone: "Atlantic/Canary", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const time = (t) => clock.format(new Date(t));
+const minutes = (a, b) => Math.round((new Date(b) - new Date(a)) / 60000);
+const make = (name, attributes = {}, text = "") => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v);
+  if (text) e.textContent = text;
+  return e;
+};
+const line = (term, text, gap) => {
+  const dt = document.createElement("dt"), dd = document.createElement("dd");
+  dt.textContent = term; dd.textContent = text; if (gap) dd.className = "gap";
+  $("layers").append(dt, dd);
+};
+for (const [name, label] of Object.entries(D.labels)) $("kind").add(new Option(label, name));
+$("time").max = D.steps.length - 1;
+$("time").value = D.steps.length - 1;
+let timer = null, chosen = null;
+
+function draw() {
+  const t = D.steps[$("time").value];
+  $("shown").textContent = `${time(t)} (kanári idő)`;
+  $("time").setAttribute("aria-valuetext", time(t));
+  $("layers").replaceChildren();
+  const [w, h] = D.size;
+  const svg = make("svg", { viewBox: `0 0 ${w} ${h}`, role: "group", "aria-label": `Tenerife, ${time(t)}` });
+
+  // The picture whose scan ended in the ten minutes up to t. Steps are on the same grid.
+  const frames = D.clouds[$("kind").value], frame = frames[t];
+  const seen = $("clouds").checked && frame?.uri;
+  if (seen) {
+    svg.append(make("image", { href: frame.uri, width: w, height: h }));
+    const f = frame.fit;
+    line("Felhőkép", `Felvétel: ${time(frame.start)} – ${time(frame.end)}, az előnézet készítésekor ${minutes(frame.end, D.made)} perce ért véget.`);
+    line("Illeszkedés a parthoz", f.measurable ? `Mért eltérés: ${f.kilometres ? `${f.kilometres.toLocaleString("hu")} km` : "egy képpontnál (0,5 km) kisebb"}. A felhők teteje ennél jobban elcsúszhat, mert a műhold ferdén lát ide.` : "Ezen a képen a part nem elég kontrasztos, az illeszkedés nem mérhető.", !f.measurable);
+    line("Forrás", frame.credit);
+  } else if ($("clouds").checked) {
+    const last = Object.keys(frames).filter((k) => frames[k].uri && k <= t).sort().at(-1);
+    line("Felhőkép", (frame?.problem ? "A kép fájlja nem olvasható." : "Ehhez az időponthoz nincs felvétel.") + (last ? ` Az utolsó korábbi: ${time(last)}.` : " Korábbi sincs."), true);
+  }
+  svg.append(make("path", { class: "land", d: `M${D.coast.map((p) => p.join(" ")).join("L")}Z` }));
+  const points = D.points[t];
+  for (const [id, value, at, state] of points) {
+    const [x, y] = D.places[id].at;
+    const dot = make("circle", { cx: x, cy: y, r: 3.4, tabindex: 0, role: "button", "aria-label": `${D.places[id].name}, ${value.replace(".", ",")} °C` });
+    dot.addEventListener("click", () => { chosen = id; draw(); });
+    dot.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); chosen = id; draw(); $("map").querySelector(".mine").focus(); } });
+    if (id === chosen) { dot.setAttribute("r", 5.5); dot.setAttribute("class", "mine"); }
+    svg.append(dot);
+  }
+  const mine = points.find(([id]) => id === chosen);
+  $("picked").textContent = !chosen ? "Válassz egy pontot."
+    : mine ? `${D.places[chosen].name}: ${mine[1].replace(".", ",")} °C, mérve ${time(mine[2])}, ${mine[3] === "raw" ? "nyers" : "ellenőrzött"}`
+    : `${D.places[chosen].name}: ehhez az időponthoz nincs mérés`;
+  line("Mért pontok", points.length ? `${points.length} állomás, mind a megelőző 10 percben mérve.` : "Ehhez az időponthoz nincs mérés.", !points.length);
+  $("map").className = seen ? "map over" : "map";
+  $("map").replaceChildren(svg);
+
+  const box = $("radarbox");
+  box.replaceChildren();
+  if ($("radar").checked) {
+    // Only the time of the download is known to the program. The picture has its own written on it.
+    const found = D.radar.filter((r) => new Date(r.received) <= new Date(t) && minutes(r.received, t) < 10).at(-1);
+    if (found) {
+      const image = new Image();
+      image.src = found.uri; image.alt = "AEMET-radar, visszaverődés színosztályokban";
+      box.append(image);
+      line("AEMET-radar", `Letöltve ${time(found.received)}. A felvétel ideje a képre van írva, UTC-ben. Nem térképre illesztett, és a dBZ nem mm/óra. © AEMET`);
+    } else {
+      const last = D.radar.at(-1);
+      line("AEMET-radar", "Ehhez az időponthoz nincs radarkép." + (last ? ` A legközelebbi letöltése: ${time(last.received)}.` : ""), true);
+    }
+  }
+}
+function stop() { clearInterval(timer); timer = null; $("play").textContent = "Lejátszás"; $("play").setAttribute("aria-pressed", "false"); }
+$("play").addEventListener("click", () => {
+  if (timer) return stop();
+  if (+$("time").value === D.steps.length - 1) $("time").value = 0;
+  $("play").textContent = "Szünet"; $("play").setAttribute("aria-pressed", "true");
+  draw();
+  timer = setInterval(() => {
+    $("time").value = +$("time").value + 1; draw();
+    if (+$("time").value === D.steps.length - 1) stop();
+  }, 700);
+});
+$("latest").addEventListener("click", () => { stop(); $("time").value = D.steps.length - 1; draw(); });
+$("time").addEventListener("input", () => { stop(); draw(); });
+for (const id of ["clouds", "kind", "radar"]) $(id).addEventListener("change", draw);
+draw();
+</script>
+</html>
