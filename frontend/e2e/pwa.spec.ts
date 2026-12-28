@@ -38,7 +38,7 @@ test("T16: opened without a network, the program starts and the numbers are old"
   await expect(again.getByRole("status")).toContainText("Nincs kapcsolat. Utolsó frissítés: 12:25");
   await expect(again.getByText("15,66")).toBeVisible();
   await expect(again.getByRole("listitem").filter({ hasText: "Llanadas" })).toContainText("régebbi mérés");
-  expect(await again.evaluate(() => document.fonts.ready.then(() => document.fonts.check("16px Barlow")))).toBe(true);
+  expect(await again.evaluate(() => document.fonts.ready.then(() => document.fonts.check("16px Nunito")))).toBe(true);
 
   await again.clock.setSystemTime(new Date(Date.parse(AS_OF) + 4 * 3_600_000));
   await again.reload();

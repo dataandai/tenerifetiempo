@@ -8,8 +8,8 @@ export const unitText = (unit: string) => UNITS[unit] ?? unit;
 /** A height from the catalogue, "1075.0" -> "1075". */
 export const altitudeText = (metres: string) => valueText(metres.replace(/\.0+$/, ""));
 
-/** ", "-separated, without what is not known. */
-export const listText = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(", ");
+/** One after the other, without what is not known. */
+export const listText = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(" · ");
 export const heightText = (metres: string | null) =>
   metres === null ? null : `${altitudeText(metres)} m`;
 
@@ -24,6 +24,10 @@ const fullDay = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE });
 const offset = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, timeZoneName: "longOffset" });
 
 const HOUR = 3_600_000;
+const hour = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hour: "2-digit", hourCycle: "h23" });
+
+/** 0..23 on the Canary clock. */
+export const canaryHour = (at: number) => Number(hour.format(at));
 
 export const dayText = (at: number) => day.format(at);
 export const sameDay = (a: number, b: number) => fullDay.format(a) === fullDay.format(b);

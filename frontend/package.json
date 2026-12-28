@@ -11,11 +11,9 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "vite build && playwright test"
+    "e2e": "vite build --outDir dist-e2e --emptyOutDir && playwright test"
   },
   "dependencies": {
-    "@fontsource/barlow": "^6.0.0",
-    "@fontsource/barlow-semi-condensed": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

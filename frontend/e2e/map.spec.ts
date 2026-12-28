@@ -70,7 +70,7 @@ test("T18: an empty place has no number, only the nearest instrument", async ({ 
   await page.locator(".map").click({ position: { x: 12, y: 12 } });
   await expect(card(page)).toContainText("Itt nincs műszer");
   await expect(card(page)).toContainText(/Legközelebbi állomás, légvonalban \d+(,\d)? km:/);
-  await expect(card(page)).toContainText(/\d+ m, \d\d:\d\d|az órája nem igazolt/);
+  await expect(card(page)).toContainText(/\d+ m · \d\d:\d\d|az órája nem igazolt/);
   await expect(page.locator(".tapped")).toHaveCount(1);
   await check(page, "terkep-ures");
 });
@@ -129,7 +129,7 @@ test("T18: without permission the map still works", async ({ page }) => {
   await expect(page.locator(".marker").first()).toBeVisible();
 });
 
-test("T18: my position is asked for only on request and stays here", async ({ page, context }) => {
+test("T18: my position is asked for only on request and stays here", async ({ page, context, baseURL }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 28.3951, longitude: -16.5213 });
   await expect(page.locator(".tapped")).toHaveCount(0);
@@ -139,7 +139,7 @@ test("T18: my position is asked for only on request and stays here", async ({ pa
   await expect(card(page)).toContainText("El Rincón");
   await page.clock.fastForward(61_000);
   await expect.poll(() => requests.length).toBeGreaterThan(sent);
-  expect(requests.filter((url) => !url.startsWith("http://127.0.0.1:5181/"))).toEqual([]);
+  expect(requests.filter((url) => !url.startsWith(`${baseURL}/`))).toEqual([]);
   expect(requests.filter((url) => /28[.,]39|16[.,]52/.test(url))).toEqual([]);
   const stored = await page.evaluate(() =>
     Object.entries({ ...localStorage }).filter(([, text]) => text.includes("28.3951")).length,

@@ -7,7 +7,7 @@ import { timeText } from "./format";
 export function Notice({ live }: { live: Live<{ as_of: string }> }) {
   if (live.data === null)
     return (
-      <p className="notice" role="status">
+      <p className={live.failed ? "notice error" : "notice"} role="status">
         {live.failed ? "Nem érhető el a mérési szolgáltatás. Nincs korábbi mentett adat." : "Betöltés…"}
       </p>
     );

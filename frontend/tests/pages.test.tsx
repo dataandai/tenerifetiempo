@@ -7,18 +7,18 @@ const T = Date.parse(AS_OF);
 
 test("the valley shows its own value or the reason, never another one", () => {
   const shown = valley().stations.map((s) => {
-    const { value, notes } = cell("now", s.latest, s.today, T);
-    return [value?.text ?? null, notes.join()];
+    const { value, notes, reason } = cell("now", s.latest, s.today, T);
+    return [value?.text ?? null, reason || notes.map((note) => note.text).join()];
   });
   expect(shown).toEqual([
     ["15.66", "nyers"],
-    ["15.8", "nyers,régebbi mérés"],
+    ["15.8", "régebbi mérés,nyers"],
     [null, "nincs friss mérés"],
     [null, "ellentmondó mérések"],
     [null, "nincs mérés"],
     ["0", "nyers"],
-    ["-10.25", ""],
-    ["15.2", "nyers,régebbi mérés"],
+    ["-10.25", "ellenőrzött"],
+    ["15.2", "régebbi mérés,nyers"],
     ["22.6", "nyers"],
   ]);
 });
@@ -28,7 +28,9 @@ test("the extremes keep their own time and an incomplete day says so", () => {
   expect(cell("lowest", latest, today, T)).toEqual({
     value: { text: "7.9", unit: "ºC" },
     at: "2026-01-15T06:20:00Z",
-    notes: ["nyers", "hiányos nap"],
+    notes: [{ text: "nyers" }, { text: "hiányos nap" }],
+    reason: "",
+    incomplete: true,
   });
 });
 
@@ -38,7 +40,7 @@ test("T17: after midnight yesterday's extreme is not today's", () => {
   expect(cell("highest", latest, today, midnight - 1).value?.text).toBe("16.1");
   expect(cell("highest", latest, today, midnight)).toMatchObject({
     value: null,
-    notes: ["nincs mai mérés"],
+    reason: "nincs mai mérés",
   });
 });
 

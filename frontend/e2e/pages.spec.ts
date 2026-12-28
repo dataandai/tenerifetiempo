@@ -4,10 +4,10 @@ import { AS_OF, history, izana, station, valley } from "../tests/fixtures";
 
 const outside: string[] = [];
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   outside.length = 0;
   page.on("request", (r) => {
-    if (!r.url().startsWith("http://127.0.0.1:5181/")) outside.push(r.url());
+    if (!r.url().startsWith(`${baseURL}/`)) outside.push(r.url());
   });
   await page.clock.install({ time: new Date(AS_OF) });
   await page.route("**/api/v1/valleys/orotava", (r) => r.fulfill({ json: valley() }));
@@ -39,7 +39,7 @@ async function check(page: Page, name: string) {
   await page.screenshot({ path: `test-results/${test.info().project.name}-${name}.png`, fullPage: true });
 }
 
-/** Text of two siblings must not run into each other. */
+/** Text of two siblings must not run into each other, and the drawing points at its row. */
 async function rowsDoNotOverlap(page: Page) {
   const bad = await page.locator(".valley li a").evaluateAll((rows) =>
     rows
@@ -51,20 +51,29 @@ async function rowsDoNotOverlap(page: Page) {
       .map((row) => row.textContent),
   );
   expect(bad).toEqual([]);
+  const apart = await page.locator(".valley").evaluate((valley) => {
+    const ends = [...valley.querySelectorAll(".leader")].map((l) => Number(l.getAttribute("d")!.split(" ").at(-1)));
+    const top = valley.querySelector("ol")!.getBoundingClientRect().top;
+    return [...valley.querySelectorAll("li")].map((li, n) => {
+      const box = li.getBoundingClientRect();
+      return Math.abs((box.top + box.bottom) / 2 - top - ends[n]!);
+    });
+  });
+  expect(Math.max(...apart)).toBeLessThan(1);
 }
 
 test("valley: values, reasons, times and all three modes", async ({ page }) => {
   await page.goto("/");
   const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
   await expect(row("Llanadas")).toContainText("15,66");
-  await expect(row("Llanadas")).toContainText("1075 m, 12:20");
+  await expect(row("Llanadas")).toContainText("1075 m · 12:20");
   await expect(row("Benijos")).toContainText("nincs friss mérés");
   await expect(row("Benijos")).toContainText("jan. 14. 23:50");
   await expect(row("Benijos").locator(".value")).toHaveCount(0);
   await expect(row("Palo Blanco")).toContainText("nincs mérés");
   // Whose it is stands in the row itself, only where it is not the Cabildo's.
-  await expect(row("Valle Orotava")).toContainText("371 m, 11:00, AEMET");
-  await expect(row("Valle Orotava")).toContainText("nyers, régebbi mérés");
+  await expect(row("Valle Orotava")).toContainText("371 m · 11:00 · AEMET");
+  await expect(row("Valle Orotava")).toContainText("régebbi mérés · nyers");
   await expect(row("Llanadas")).not.toContainText(/AEMET|Cabildo/);
   await expect(page.locator("header.title p")).toContainText("9 állomás");
   await expect(page.locator(".source").last()).toContainText("© AEMET");
@@ -89,7 +98,7 @@ test("valley: after midnight yesterday's date still fits in the row", async ({ p
   await page.route("**/api/v1/valleys/orotava", (r) => r.fulfill({ json: data }));
   await page.goto("/");
   const row = page.getByRole("listitem").filter({ hasText: "Valle Orotava" });
-  await expect(row).toContainText("371 m, jan. 14. 23:00, AEMET");
+  await expect(row).toContainText("371 m · jan. 14. 23:00 · AEMET");
   await expect(row.locator(".value")).toContainText("15,2");
   await rowsDoNotOverlap(page);
 });
@@ -99,7 +108,7 @@ test("a station of another network says whose it is and what it measures", async
   await page.route("**/api/v1/stations/aemet-C430E/history?*", (r) => r.fulfill({ json: history() }));
   await page.goto("/#/allomas/aemet-C430E");
   await expect(page.getByRole("heading", { name: "Izaña" })).toBeVisible();
-  await expect(page.locator("header.station p")).toHaveText("2368,93 m, AEMET-állomás (IZAÑA)");
+  await expect(page.locator("header.station p")).toHaveText("2368,93 m · AEMET-állomás (IZAÑA)");
   await expect(page.locator(".big")).toContainText("4,2");
   await expect(page.locator(".chart h2")).toHaveText("Mai mérések, óránként");
   const row = (label: string) => page.locator(".sensors > div").filter({ hasText: label });

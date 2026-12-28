@@ -1,13 +1,14 @@
 import { type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Latest, type Snapshot, type Station, snapshotUrl } from "./api";
 import coast from "./coast.json";
-import { heightText, listText, timeText, valueText } from "./format";
+import { heightText, timeText, valueText } from "./format";
 import { current, unusable } from "./freshness";
+import { Line } from "./Line";
 import { distanceText, grouped, metresBetween, type Place, toPlace, toPlane, type XY } from "./geo";
 import { useLive } from "./live";
 import { networkOf } from "./networks";
 import { Notice, Source } from "./Notice";
-import { Value } from "./Value";
+import { Page } from "./Page";
 
 /** The space of one marker: the point, its number and its time. */
 export const BOX = { width: 50, height: 48 };
@@ -83,22 +84,39 @@ export function MapPage() {
   }
 
   return (
-    <main className="page">
+    <Page
+      visual={
+        <>
+          <Notice live={live} />
+          {sites.length > 0 && (
+            <Island
+              sites={sites}
+              now={live.now}
+              view={view}
+              setView={setView}
+              choice={choice}
+              setChoice={setChoice}
+            />
+          )}
+          <p className="source">
+            Partvonal: ©{" "}
+            <a className="inline" href="https://www.openstreetmap.org/copyright" rel="noreferrer">
+              OpenStreetMap közreműködői
+            </a>
+            , ODbL
+          </p>
+        </>
+      }
+    >
       <header className="title">
+        <div className="meta">
+          <span>Kanári idő</span>
+        </div>
         <h1>Ahol műszer áll</h1>
         <p>Léghőmérséklet, °C. A pontok között nincs adat.</p>
       </header>
-      <Notice live={live} />
       {sites.length > 0 && (
         <>
-          <Island
-            sites={sites}
-            now={live.now}
-            view={view}
-            setView={setView}
-            choice={choice}
-            setChoice={setChoice}
-          />
           <div className="card" aria-live="polite">
             <Card choice={choice} sites={sites} now={live.now} />
           </div>
@@ -123,14 +141,7 @@ export function MapPage() {
         </>
       )}
       {sites.length > 0 && <Source stations={sites.map((s) => s.station)} />}
-      <p className="source">
-        Partvonal: ©{" "}
-        <a className="inline" href="https://www.openstreetmap.org/copyright" rel="noreferrer">
-          OpenStreetMap közreműködői
-        </a>
-        , ODbL
-      </p>
-    </main>
+    </Page>
   );
 }
 
@@ -337,12 +348,12 @@ function Island({ sites, now, view, setView, choice, setChoice }: IslandProps) {
             <i className={look} />
             <span className="spoken">{station.name}, </span>
             {value ? (
-              <>
+              <span className="label">
                 <b>{valueText(value.text)}</b>
                 <span className="spoken"> °C, </span>
                 <small>{time}</small>
                 {value.older && <span className="spoken">, régebbi mérés</span>}
-              </>
+              </span>
             ) : (
               <span className="spoken">nincs friss érték</span>
             )}
@@ -400,9 +411,7 @@ function Card({ choice, sites, now }: { choice: Choice | null; sites: Site[]; no
             .filter((s) => choice.ids.includes(s.station.station))
             .map((s) => (
               <li key={s.station.station}>
-                <a href={`#/allomas/${s.station.station}`}>
-                  <Line site={s} now={now} />
-                </a>
+                <SiteLine site={s} now={now} />
               </li>
             ))}
         </ul>
@@ -415,48 +424,34 @@ function Card({ choice, sites, now }: { choice: Choice | null; sites: Site[]; no
       <>
         <strong>{choice.mine ? "Itt vagy. Ezen a ponton nincs műszer" : "Itt nincs műszer"}</strong>
         <span className="small">Legközelebbi állomás, légvonalban {distanceText(found.metres)}:</span>
-        <a href={`#/allomas/${found.site.station.station}`}>
-          <Line site={found.site} now={now} />
-        </a>
+        <SiteLine site={found.site} now={now} />
       </>
     );
   }
   const site = sites.find((s) => s.station.station === choice.id);
-  return site ? (
-    <a href={`#/allomas/${site.station.station}`}>
-      <Line site={site} now={now} />
-    </a>
-  ) : null;
+  return site ? <SiteLine site={site} now={now} /> : null;
 }
 
-function Line({ site: { station, latest }, now }: { site: Site; now: number | null }) {
+function SiteLine({ site: { station, latest }, now }: { site: Site; now: number | null }) {
   const shown = latest && current(latest, now);
-  const reason =
-    unusable(station, "TEMP") ??
-    (shown?.kind === "none" ? shown.reason : "nincs betöltött mérés");
+  const value = shown?.kind === "value" ? shown : null;
   return (
-    <>
-      <span className="where">
-        <span className="name">{station.name}</span>
-        <span className="small">
-          {listText(
-            station.municipality ?? networkOf(station).station,
-            heightText(station.altitude_m),
-            latest &&
-              timeText(Date.parse(latest.observed_at), now ?? Date.parse(latest.observed_at)),
-          )}
-        </span>
-        {shown?.kind === "value" && (
-          <span className="small">
-            {[shown.raw ? "nyers" : "ellenőrzött", ...(shown.older ? ["régebbi mérés"] : [])].join(", ")}
-          </span>
-        )}
-      </span>
-      {shown?.kind === "value" ? (
-        <Value text={shown.text} unit={shown.unit} />
-      ) : (
-        <span className="absent">{reason}</span>
-      )}
-    </>
+    <Line
+      station={station}
+      about={[
+        station.municipality ?? networkOf(station).station,
+        heightText(station.altitude_m),
+        latest && timeText(Date.parse(latest.observed_at), now ?? Date.parse(latest.observed_at)),
+      ]}
+      notes={[
+        ...(value?.older ? [{ text: "régebbi mérés" }] : []),
+        value?.raw ? { text: "nyers" } : { text: "ellenőrzött", plain: true },
+      ]}
+      value={value}
+      reason={
+        unusable(station, "TEMP") ??
+        (shown?.kind === "none" ? shown.reason : "nincs betöltött mérés")
+      }
+    />
   );
 }

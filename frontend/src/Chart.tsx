@@ -82,7 +82,18 @@ export function Chart({
   return (
     <section className="chart">
       <h2 id="chart-title">{title}</h2>
+      <dl className="extremes">
+        <div>
+          <dt>Legalacsonyabb, {clockText(Date.parse(lowest.observed_at))}</dt>
+          <dd>{unit(lowest)}</dd>
+        </div>
+        <div>
+          <dt>Legmagasabb, {clockText(Date.parse(highest.observed_at))}</dt>
+          <dd>{unit(highest)}</dd>
+        </div>
+      </dl>
       <svg
+        className="plot"
         viewBox={`0 0 ${WIDTH} 214`}
         role="img"
         aria-label={`${measured.length} mért érték. Legalacsonyabb ${unit(lowest)} ${clockText(Date.parse(lowest.observed_at))}-kor, legmagasabb ${unit(highest)} ${clockText(Date.parse(highest.observed_at))}-kor.`}
@@ -133,16 +144,6 @@ export function Chart({
       <p className="reading">
         <span>{clockText(item.at)}</span> <strong>{reading}</strong>
       </p>
-      <dl className="extremes">
-        <div>
-          <dt>Legalacsonyabb, {clockText(Date.parse(lowest.observed_at))}</dt>
-          <dd>{unit(lowest)}</dd>
-        </div>
-        <div>
-          <dt>Legmagasabb, {clockText(Date.parse(highest.observed_at))}</dt>
-          <dd>{unit(highest)}</dd>
-        </div>
-      </dl>
       {!history.complete && (
         <p className="small">
           A beérkezett mérésekből. {gaps} időpontban nincs érték, ott a grafikon üres.

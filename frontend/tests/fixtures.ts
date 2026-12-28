@@ -119,14 +119,14 @@ export const station = (): StationLatest => ({
 });
 
 /** Every ten minutes until 12:20, without 03:00..04:50, and a conflict at 05:00. */
-export function history(): History {
+export function history(until = 74): History {
   const points: Measured[] = [];
   const missing: History["missing"] = [];
-  for (let n = 0; n <= 74; n++) {
+  for (let n = 0; n <= until; n++) {
     const at = new Date(Date.parse("2026-01-15T00:00:00Z") + n * 600_000).toISOString();
     if (n >= 18 && n < 30) missing.push({ observed_at: at, reason: n < 24 ? "source_empty" : "not_received" });
     else if (n === 30) points.push(point(at, null, "conflict"));
-    else points.push(point(at, n === 74 ? "15.66" : `${14 + (n % 30) / 10}`));
+    else points.push(point(at, n === until ? "15.66" : `${14 + (n % 30) / 10}`));
   }
   const measured = points.filter((p) => p.value_text !== null);
   return {

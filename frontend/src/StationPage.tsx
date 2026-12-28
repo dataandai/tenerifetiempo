@@ -6,6 +6,8 @@ import { current, unusable } from "./freshness";
 import { useLive } from "./live";
 import { DIRECTIONS, MEASUREMENTS, networkOf } from "./networks";
 import { Notice, Source } from "./Notice";
+import { Page, Picture } from "./Page";
+import { sceneOf } from "./scene";
 import { Value } from "./Value";
 
 interface Link {
@@ -23,16 +25,16 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
   const stream = temperature?.stream_id;
   if (live.unknown && data === null)
     return (
-      <main className="page">
+      <Page visual={<Picture scene={sceneOf(null)} />}>
         <header className="station">
           <Back {...back} />
           <h1>Nincs ilyen állomás</h1>
         </header>
-      </main>
+      </Page>
     );
   const station = data?.station;
   return (
-    <main className="page">
+    <Page visual={<Picture scene={sceneOf(now, station?.altitude_m)} />}>
       <header className="station">
         <Back {...back} />
         <h1>{station?.name ?? "Állomás"}</h1>
@@ -46,7 +48,6 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
             )}
           </p>
         )}
-        {temperature && <Big latest={temperature} now={now} />}
       </header>
       <Notice live={live} />
       {station && !station.clock_proven && (
@@ -54,6 +55,7 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
           Ennek az állomásnak az órája nem igazolt, ezért nem mutatunk tőle mérést.
         </p>
       )}
+      {temperature && <Big latest={temperature} now={now} />}
       {stream !== undefined && (
         <Day key={stream} station={id} stream={stream} every={station?.every_minutes ?? 10} />
       )}
@@ -78,18 +80,21 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
         <p className="source">{networkOf(station).meaning}</p>
       )}
       {station && <Source stations={[station]} />}
-    </main>
+    </Page>
   );
 }
 
 function Back({ href, label }: Link) {
   return (
-    <a className="back" href={href}>
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-        <path d="M11 3L5 9l6 6" />
-      </svg>
-      {label}
-    </a>
+    <div className="meta">
+      <a className="back" href={href}>
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <path d="M11 3L5 9l6 6" />
+        </svg>
+        {label}
+      </a>
+      <span>Kanári idő</span>
+    </div>
   );
 }
 
@@ -104,16 +109,20 @@ function Big({ latest, now }: { latest: Latest; now: number | null }) {
     shown.kind === "value"
       ? [shown.raw ? "nyers" : "ellenőrzött", ...(shown.older ? ["régebbi mérés"] : [])]
       : [];
-  const size = shown.kind === "value" ? Math.min(92, 440 / shown.text.length) : 0;
+  // Every digit is shown, so a very long number has to be smaller.
+  const size = shown.kind === "value" ? `min(clamp(2.4rem, 11vw, 3.25rem), ${440 / shown.text.length}px)` : 0;
   return (
     <div className="big">
-      {shown.kind === "value" ? (
-        <span style={{ fontSize: size }}>
-          <Value text={shown.text} unit={shown.unit} />
-        </span>
-      ) : (
-        <span className="absent">{shown.reason}</span>
-      )}
+      <span className="main">
+        Léghőmérséklet
+        {shown.kind === "value" ? (
+          <span style={{ fontSize: size }}>
+            <Value text={shown.text} unit={shown.unit} />
+          </span>
+        ) : (
+          <span className="absent">{shown.reason}</span>
+        )}
+      </span>
       <span className="when">
         {shown.kind === "value" ? "mérve" : "utolsó mérés"}
         <strong>{when(latest, now)}</strong>
