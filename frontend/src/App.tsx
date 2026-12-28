@@ -1,9 +1,11 @@
 import { useEffect, useSyncExternalStore } from "react";
 import roseta from "./assets/roseta.svg";
+import { STATION_ID } from "./favourites";
+import { FavouritesPage } from "./FavouritesPage";
 import { LanguagePanel } from "./LanguagePanel";
 import { useWords } from "./language";
 import { MapPage } from "./MapPage";
-import { StationPage } from "./StationPage";
+import { STAR, StationPage } from "./StationPage";
 import { ValleyPage } from "./ValleyPage";
 
 const LISTS = {
@@ -16,6 +18,11 @@ const LISTS = {
     label: "map",
     page: MapPage,
     icon: "M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17M15 5v17",
+  },
+  "#/kedvencek": {
+    label: "favourites",
+    page: FavouritesPage,
+    icon: STAR,
   },
 } as const;
 type List = keyof typeof LISTS;
@@ -42,7 +49,8 @@ export function App() {
     document.documentElement.lang = language;
     document.title = t.title;
   }, [language, t]);
-  const station = /^#\/allomas\/([0-9]{1,9}|[a-z]{1,9}-[0-9A-Z]{1,9})$/.exec(hash)?.[1];
+  const id = hash.startsWith("#/allomas/") ? hash.slice("#/allomas/".length) : "";
+  const station = STATION_ID.test(id) ? id : null;
   if (!station) last = hash in LISTS ? (hash as List) : START;
   const Page = LISTS[last].page;
   return (

@@ -6,6 +6,7 @@ const es = {
   views: "Vistas",
   valley: "Valle",
   map: "Mapa",
+  favourites: "Favoritos",
   canaryTime: "Hora canaria",
 
   valleyTitle: "Valle de La Orotava",
@@ -99,6 +100,12 @@ const es = {
   wherePrivate: "Tu ubicación no sale del dispositivo.",
   coastline: "Línea de costa",
   osm: "colaboradores de OpenStreetMap",
+
+  noFavourites: "Aún no hay favoritos. Abre una estación y toca la estrella junto a su nombre.",
+  favouritesNotKept: "El dispositivo no permite guardar la lista; durará hasta que cierres la página.",
+  stationGone: "Esta estación ya no está en la lista.",
+  remove: "Quitar",
+  favourite: "Favorito",
 
   networks: {
     cabildo: { station: "estación del Cabildo", short: null, meaning: null, source: "Cabildo de Tenerife", terms: "CC BY" },

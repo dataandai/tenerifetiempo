@@ -71,7 +71,7 @@ const spoken = (root: Element) =>
     .map((e) => `${e.getAttribute("aria-label")} ${e.getAttribute("aria-valuetext")}`)
     .join(" ")}`;
 
-test.each(["#/volgy", "#/terkep", "#/allomas/7", "#/allomas/aemet-C430E"])(
+test.each(["#/volgy", "#/terkep", "#/allomas/7", "#/allomas/aemet-C430E", "#/kedvencek"])(
   "%s: another language is only another text",
   async (hash) => {
     location.hash = hash;

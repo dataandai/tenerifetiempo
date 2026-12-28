@@ -7,6 +7,7 @@ const hu: Texts = {
   views: "Nézetek",
   valley: "Völgy",
   map: "Térkép",
+  favourites: "Kedvencek",
   canaryTime: "Kanári idő",
 
   valleyTitle: "Orotava-völgy",
@@ -89,6 +90,12 @@ const hu: Texts = {
   wherePrivate: "A helyzeted a készüléken marad.",
   coastline: "Partvonal",
   osm: "OpenStreetMap közreműködői",
+
+  noFavourites: "Még nincs kedvenced. Nyiss meg egy állomást, és koppints a neve melletti csillagra.",
+  favouritesNotKept: "A készülék nem engedi elmenteni a listát, az oldal bezárásáig marad meg.",
+  stationGone: "Ez az állomás már nincs a listában.",
+  remove: "Eltávolítás",
+  favourite: "Kedvenc",
 
   networks: {
     cabildo: { station: "Cabildo-állomás", short: null, meaning: null, source: "Cabildo de Tenerife", terms: "CC BY" },

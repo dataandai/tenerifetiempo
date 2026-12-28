@@ -1,6 +1,7 @@
 import type { History, Latest, StationLatest } from "./api";
 import { historyUrl, stationUrl } from "./api";
 import { Chart } from "./Chart";
+import { toggle, useFavourites } from "./favourites";
 import { listText, windIndex } from "./format";
 import { current, unusable } from "./freshness";
 import { useWords, type Words } from "./language";
@@ -41,7 +42,10 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
     <Page visual={<Picture scene={sceneOf(now, station?.altitude_m)} />}>
       <header className="station">
         <Back {...back} />
-        <h1>{station?.name ?? t.station}</h1>
+        <div className="named">
+          <h1>{station?.name ?? t.station}</h1>
+          {station && <Star id={station.station} />}
+        </div>
         {station && (
           <p>
             {listText(
@@ -81,6 +85,29 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
       {network?.meaning && <p className="source">{network.meaning}</p>}
       {station && <Source stations={[station]} />}
     </Page>
+  );
+}
+
+/** Of 24 by 24. */
+export const STAR = "M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.7L12 17.5l-5.9 3.3 1.3-6.7L2.5 9.5l6.6-.8Z";
+
+function Star({ id }: { id: string }) {
+  const { t } = useWords();
+  const { ids, kept } = useFavourites();
+  const chosen = ids.includes(id);
+  return (
+    <>
+      <button type="button" className="star" aria-pressed={chosen} aria-label={t.favourite} onClick={() => toggle(id)}>
+        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+          <path d={STAR} />
+        </svg>
+      </button>
+      {chosen && !kept && (
+        <p className="notice" role="status">
+          {t.favouritesNotKept}
+        </p>
+      )}
+    </>
   );
 }
 

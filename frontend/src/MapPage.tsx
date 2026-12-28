@@ -3,10 +3,9 @@ import { type Latest, type Snapshot, type Station, snapshotUrl } from "./api";
 import coast from "./coast.json";
 import { current, unusable } from "./freshness";
 import { useWords } from "./language";
-import { Line } from "./Line";
+import { LatestLine } from "./Line";
 import { distanceText, grouped, metresBetween, type Place, toPlace, toPlane, type XY } from "./geo";
 import { useLive } from "./live";
-import { networkOf } from "./networks";
 import { Notice, Source } from "./Notice";
 import { Clock, Page } from "./Page";
 
@@ -413,7 +412,7 @@ function Card({ choice, sites, now }: { choice: Choice | null; sites: Site[]; no
             .filter((s) => choice.ids.includes(s.station.station))
             .map((s) => (
               <li key={s.station.station}>
-                <SiteLine site={s} now={now} />
+                <LatestLine {...s} now={now} />
               </li>
             ))}
         </ul>
@@ -426,35 +425,10 @@ function Card({ choice, sites, now }: { choice: Choice | null; sites: Site[]; no
       <>
         <strong>{choice.mine ? t.youAreHere : t.noInstrument}</strong>
         <span className="small">{t.nearest(f.value(distanceText(found.metres)))}</span>
-        <SiteLine site={found.site} now={now} />
+        <LatestLine {...found.site} now={now} />
       </>
     );
   }
   const site = sites.find((s) => s.station.station === choice.id);
-  return site ? <SiteLine site={site} now={now} /> : null;
-}
-
-function SiteLine({ site: { station, latest }, now }: { site: Site; now: number | null }) {
-  const { t, f } = useWords();
-  const shown = latest && current(latest, now);
-  const value = shown?.kind === "value" ? shown : null;
-  return (
-    <Line
-      station={station}
-      about={[
-        station.municipality ?? t.networks[networkOf(station)].station,
-        f.height(station.altitude_m),
-        latest && f.time(Date.parse(latest.observed_at), now ?? Date.parse(latest.observed_at)),
-      ]}
-      notes={[
-        ...(value?.older ? (["older"] as const) : []),
-        value?.raw ? "raw" : "checked",
-      ]}
-      value={value}
-      reason={
-        unusable(station, "TEMP") ??
-        (shown?.kind === "none" ? shown.reason : "not_loaded")
-      }
-    />
-  );
+  return site ? <LatestLine {...site} now={now} /> : null;
 }

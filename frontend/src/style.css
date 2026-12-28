@@ -77,15 +77,23 @@ svg .dot { fill: var(--blue); }
 .name { font-weight: 700; overflow-wrap: anywhere; }
 em { color: var(--warn); font-style: normal; font-weight: 700; }
 em.plain { color: inherit; font-weight: 400; }
-.valley { display: flex; gap: 6px; }
+.valley { display: flex; align-items: flex-start; gap: 6px; }
 .valley ol { position: relative; flex: 1; min-width: 0; }
-.valley li, .card li { border-bottom: 1px solid var(--line); }
+.valley li, .card li, .lines li { border-bottom: 1px solid var(--line); }
 .scale { flex: none; }
 .leader { stroke: var(--blue); stroke-width: 1.2; fill: none; opacity: 0.6; }
 
 .back { display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding-right: 8px; color: var(--blue); font-size: 1rem; font-weight: 700; text-decoration: none; }
 .station .meta { margin-top: 4px; }
 .back svg, .sensors svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.named { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.named h1 { flex: 1 1 8rem; min-width: 0; }
+.named .notice { flex: 1 0 100%; }
+.star { width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: #fff; }
+.star svg { fill: none; stroke: var(--blue); stroke-width: 1.8; stroke-linejoin: round; }
+.star[aria-pressed="true"] svg { fill: var(--sun); stroke: var(--ink); }
+.hint { margin-top: 18px; }
+.lines { margin-top: 8px; }
 .big { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 16px 0; padding: 16px; border-radius: 18px; background: var(--ink); color: #fff; }
 .big .main > span { display: block; }
 .big .value { color: var(--sun); line-height: 1.15; }
@@ -109,7 +117,8 @@ em.plain { color: inherit; font-weight: 400; }
 .sensors .value { font-size: 1.5625rem; }
 
 .tabs { position: fixed; bottom: 0; left: 50%; z-index: 2; display: flex; justify-content: center; gap: 8px; width: 100%; max-width: 1080px; padding: 7px max(var(--gap), env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left)); transform: translateX(-50%); background: #fff; border-top: 1px solid var(--line); }
-.tabs a { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 12px; font-size: 0.9375rem; font-weight: 700; text-decoration: none; }
+/* With large letters the icon goes above its word, and three words still fit side by side. */
+.tabs a { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 0 8px; min-height: 46px; border-radius: 12px; font-size: min(0.9375rem, 5.2vw); font-weight: 700; text-decoration: none; }
 .tabs a[aria-current] { background: var(--sun); }
 .tabs svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 
@@ -137,7 +146,7 @@ em.plain { color: inherit; font-weight: 400; }
 .legend li { display: flex; align-items: center; gap: 7px; }
 .legend .many { color: var(--ink); font-style: normal; }
 .locate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 12px; }
-.locate button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 24px; background: #fff; color: var(--blue); }
+.locate button, .pill { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 24px; background: #fff; color: var(--blue); }
 .inline { display: inline-block; padding: 12px 0; }
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -145,6 +154,8 @@ em.plain { color: inherit; font-weight: 400; }
   :root { --gap: 12px; }
   .brand { font-size: 1.125rem; }
   .line .value { font-size: 1.375rem; }
+  .tabs { gap: 2px; }
+  .tabs a { gap: 0 4px; font-size: min(0.875rem, 5.2vw); }
 }
 @media (min-width: 768px) {
   :root { --gap: 24px; }

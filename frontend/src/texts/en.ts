@@ -7,6 +7,7 @@ const en: Texts = {
   views: "Views",
   valley: "Valley",
   map: "Map",
+  favourites: "Favourites",
   canaryTime: "Canary Islands time",
 
   valleyTitle: "La Orotava Valley",
@@ -90,6 +91,12 @@ const en: Texts = {
   wherePrivate: "Your location stays on the device.",
   coastline: "Coastline",
   osm: "OpenStreetMap contributors",
+
+  noFavourites: "No favourites yet. Open a station and tap the star next to its name.",
+  favouritesNotKept: "This device does not allow the list to be saved; it lasts until you close the page.",
+  stationGone: "This station is no longer in the list.",
+  remove: "Remove",
+  favourite: "Favourite",
 
   networks: {
     cabildo: { station: "Cabildo station", short: null, meaning: null, source: "Cabildo de Tenerife", terms: "CC BY" },

@@ -5,10 +5,13 @@ import { AS_OF, history, snapshot, station, valley } from "../tests/fixtures";
 
 test.skip(({ viewport }) => viewport?.width !== 390, "sets its own sizes, once is enough");
 
-const VIEWS = { "#/volgy": ".valley li", "#/terkep": ".marker", "#/allomas/7": ".plot" };
+const VIEWS = { "#/volgy": ".valley li", "#/terkep": ".marker", "#/allomas/7": ".plot", "#/kedvencek": ".lines li" };
 
 async function open(page: Page, hash: string, ready: string, language = "hu") {
-  await page.addInitScript((l) => localStorage.setItem("tenerifetiempo.locale.v1", l), language);
+  await page.addInitScript((l) => {
+    localStorage.setItem("tenerifetiempo.locale.v1", l);
+    localStorage.setItem("tenerifetiempo.favourites.v1", '["7","13","60","aemet-C430E","aemet-GONE"]');
+  }, language);
   const data = valley();
   data.stations[1]!.station.name = "Las Cañadas del Teide-Montaña de las Vegas Superior";
   data.stations[6]!.latest!.value_text = "-10.254";

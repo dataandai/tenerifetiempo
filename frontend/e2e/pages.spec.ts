@@ -62,6 +62,11 @@ async function rowsDoNotOverlap(page: Page) {
     });
   });
   expect(Math.max(...apart)).toBeLessThan(1);
+  // The axis is as long as the list, also after the list became shorter.
+  const [axis, list] = await page.locator(".valley").evaluate((valley) =>
+    [".scale", "li:last-child"].map((s) => valley.querySelector(s)!.getBoundingClientRect().bottom),
+  );
+  expect(Math.abs(axis! - list!)).toBeLessThan(1);
 }
 
 test("valley: values, reasons, times and all three modes", async ({ page }) => {

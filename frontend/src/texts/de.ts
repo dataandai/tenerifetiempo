@@ -7,6 +7,7 @@ const de: Texts = {
   views: "Ansichten",
   valley: "Tal",
   map: "Karte",
+  favourites: "Favoriten",
   canaryTime: "Ortszeit auf Teneriffa",
 
   valleyTitle: "Tal von La Orotava",
@@ -92,6 +93,12 @@ const de: Texts = {
   wherePrivate: "Dein Standort bleibt auf dem Gerät.",
   coastline: "Küstenlinie",
   osm: "OpenStreetMap-Mitwirkende",
+
+  noFavourites: "Noch keine Favoriten. Öffne eine Station und tippe auf den Stern neben ihrem Namen.",
+  favouritesNotKept: "Das Gerät erlaubt kein Speichern der Liste, sie bleibt nur, bis du die Seite schließt.",
+  stationGone: "Diese Station ist nicht mehr in der Liste.",
+  remove: "Entfernen",
+  favourite: "Favorit",
 
   networks: {
     cabildo: { station: "Cabildo-Station", short: null, meaning: null, source: "Cabildo de Tenerife", terms: "CC BY" },
