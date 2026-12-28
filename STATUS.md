@@ -3,7 +3,7 @@
 | Mező | Állapot |
 |---|---|
 | Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész · M5.1b (AEMET, METAR, levegőminőség) kész és élőben fut, mindkettő külső ellenőrzésre vár · **M5.1c (aszinkron gyűjtés, ismétlésszűrés) kész, külső ellenőrzésre vár. A fejlesztői rendszeren 2026-12-28 12:44 UTC óta `shadow` módban fut: mindent teljes úton küld, és feljegyzi, mit hagyna ki. Ádám jóváhagyta** |
-| **1.0** | A, B és C szakasz kész a `v1.0` ágon, 2026-12-28 óta a GitHubon, külső ellenőrzésre vár. A `main` nem változott: reprodukálhatóság, Roseta-felület öt nyelven kedvencekkel, közös idővonal külön előnézetben ([átadás](review/1.0-RESPONSE.md)) |
+| **1.0** | A, B és C szakasz kész, 2026-12-28 óta a `main` ágon, külső ellenőrzésre vár: reprodukálhatóság, Roseta-felület öt nyelven kedvencekkel, közös idővonal külön előnézetben ([átadás](review/1.0-RESPONSE.md)) |
 | Kutatás, a terméktől elkülönítve | **M6.1** kész, külső ellenőrzésre vár: hőmérséklet becslése elrejtett állomásokra ([átadás](review/M6.1-RESPONSE.md), [ADR-008 javaslat](review/ADR-008.md)). A `main` ágon, 2026-12-27 óta |
 | Kutatás, a terméktől elkülönítve | **M7.0–M7.1** kész, külső ellenőrzésre vár: műhold- és radarképek helyi előnézetben, a számszerű út kitalált adaton lefutott ([átadás](review/M7.1-RESPONSE.md), [ADR-009 javaslat](review/ADR-009.md)). A valódi műholdadat EUMETSAT-kulcsra vár. A `main` ágon, 2026-12-27 óta |
 | Következő ellenőrzés | [M5.1c](review/M5.1c-RESPONSE.md), R1–R8 pontok. Még az [M5.1a](review/M5.1a-RESPONSE.md), [R1](review/R1.md) és [R2](review/R2.md) is függetlenül ellenőrizendő |
