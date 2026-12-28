@@ -4,7 +4,7 @@ import json
 import os
 import re
 from base64 import b64encode
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -23,14 +23,16 @@ KEY, SECRET = "EUMETSAT_CONSUMER_KEY", "EUMETSAT_CONSUMER_SECRET"
 # WMO file name: the time at which the provider made this version of the file.
 _MADE = re.compile(r"_C_EUMT_(\d{14})_")
 
+PAGE, PAGES, MOST = 10, 5, 6
+
 
 class Blocked(Exception):
     """No right or no key for it. Names what is missing."""
 
 
-def search_url(collection: str, count: int) -> str:
+def search_url(collection: str, count: int, first: int = 0) -> str:
     return f"{SEARCH}?" + urlencode(
-        {"format": "json", "pi": collection, "c": count, "si": 0, "sort": "start,time,0"}
+        {"format": "json", "pi": collection, "c": count, "si": first, "sort": "start,time,0"}
     )
 
 
@@ -131,8 +133,47 @@ def netcdf_in(body: bytes) -> bytes:
         raise Unusable("not_a_whole_file") from None
 
 
-def newest(found: list[dict[str, Any]], at: datetime) -> dict[str, Any]:
+def group_of(found: Sequence[Mapping[str, Any]], at: datetime) -> list[dict[str, Any]]:
+    """Every file of the newest finished scan, in an order that says nothing."""
     done = [e for e in found if e["scan_end"] <= at]
     if not done:
         raise Unusable("none_finished")
-    return max(done, key=lambda e: (e["scan_end"], e["revision"] or ""))
+    end = max(e["scan_end"] for e in done)
+    once = {(e["id"], e["revision"], e["md5"]): dict(e) for e in done if e["scan_end"] == end}
+    return [once[key] for key in sorted(once, key=str)]
+
+
+async def newest(
+    client: Client, product: str, collection: str, repeat: timedelta, at: datetime
+) -> list[dict[str, Any]]:
+    """As ``group_of``, but only when the list proves that the group is whole.
+
+    Pages overlap by one line. New files push the rest down, which the overlap allows. If the
+    line is gone the list was changed in another way, and nothing is concluded from it.
+    """
+    found: list[dict[str, Any]] = []
+    for _ in range(PAGES):
+        first = max(0, len(found) - 1)
+        reply = await client.get(product, "list", search_url(collection, PAGE, first))
+        page = entries(reply, repeat)
+        ids = [e["id"] for e in page]
+        if found and found[-1]["id"] not in ids:
+            raise Unusable("the_list_changed")
+        found += page[ids.index(found[-1]["id"]) + 1 :] if found else page
+        starts = [e["scan_start"] for e in found]
+        if starts != sorted(starts, reverse=True):
+            raise Unusable("the_list_is_not_in_order")
+        done = [e["scan_end"] for e in found if e["scan_end"] <= at]
+        if len(page) < PAGE or (done and min(done) < max(done)):
+            return group_of(found, at)
+    raise Unusable("the_group_is_not_whole")
+
+
+def needed(group: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Which files must be looked at: the one the provider itself put last, else all."""
+    revisions = [e["revision"] for e in group]
+    if None not in revisions and revisions.count(max(revisions)) == 1:
+        return [e for e in group if e["revision"] == max(revisions)]
+    if len(group) > MOST:
+        raise Unusable("too_many_files_for_one_scan")
+    return group

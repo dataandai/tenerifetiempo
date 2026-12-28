@@ -1,11 +1,11 @@
 """Which version of a product may be used at T. The order of arrival never decides."""
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from ..snapshot import AS_KNOWN, CUTOFF
+from ..snapshot import AS_KNOWN, CUTOFF, stamp
 from .catalogue import Version
 
 
@@ -43,21 +43,29 @@ def choose(
             by_end[v.scan_end].append(v)
     passed: list[str] = []
     for end in sorted(by_end, reverse=True):
-        winner = settle(by_end[end])
+        winner, why = settle(by_end[end])
         if winner is not None:
             return Choice(winner, t - end, "newest_usable", tuple(passed))
-        passed.append(f"conflict at {end:%H:%M}")
+        passed.append(f"{why} at {stamp(end)}")
     return Choice(None, None, "+".join(sorted(seen)) or "none", tuple(passed))
 
 
-def settle(same_scan: list[Version]) -> Version | None:
-    """The provider's highest revision. None when its files disagree without an order."""
-    if len({v.sha256 for v in same_scan}) > 1:
+def settle(same_scan: Sequence[Version]) -> tuple[Version | None, str]:
+    """The provider's highest revision. None when its files disagree without an order.
+
+    Every version names what was offered beside it (``candidates``). While one of those is not
+    here to be compared, nothing is chosen.
+    """
+    here = {v.sha256 for v in same_scan}
+    offered = {c["sha256"] for v in same_scan for c in v.meta.get("candidates", [])}
+    if offered - here:
+        return None, "incomplete"
+    if len(here) > 1:
         revisions = [v.revision for v in same_scan]
         if None in revisions:
-            return None
+            return None, "conflict"
         newest = max(r for r in revisions if r is not None)
         same_scan = [v for v in same_scan if v.revision == newest]
         if len({v.sha256 for v in same_scan}) > 1:
-            return None
-    return min(same_scan, key=lambda v: v.version_id)
+            return None, "conflict"
+    return min(same_scan, key=lambda v: v.version_id), ""

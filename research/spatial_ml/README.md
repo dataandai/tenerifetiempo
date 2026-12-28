@@ -45,8 +45,10 @@ R="uv run python -m spatial_ml.rasters"
 
 # Hálózat nélkül, kitalált adattal
 $R world --out work/world
-$R compare --snapshot work/world/m6 --features work/world/features --out work/world/run
-$R replay --snapshot work/world/m6 --features work/world/features --run work/world/run
+uv run python -m spatial_ml benchmark --input work/world/m6 --out work/world/m6-runs
+M6=work/world/m6-runs/<run_id>            # a fenti futás: az ott kiválasztott recepttel számol az A–D
+$R compare --snapshot work/world/m6 --features work/world/features --reference $M6 --out work/world/run
+$R replay --snapshot work/world/m6 --features work/world/features --reference $M6 --run work/world/run
 $R trace --features work/world/features --run work/world/run --time 2030-01-01T06:00:00Z --place grid/0
 
 # Valódi források
@@ -59,7 +61,7 @@ $R status
 
 # Valódi állomásadat mellé
 $R extract --snapshot work/real/back --max-age mtg-clm=30 --point racs/0,-16.6,28.3,900 --out work/features
-$R compare --snapshot work/real/back --features work/features --accept-raw --out work/compare
+$R compare --snapshot work/real/back --features work/features --reference work/runs-real/<run_id> --out work/compare
 ```
 
 - A program a `.env` fájlt nem olvassa, a kulcsokat környezeti változóból veszi. A minta: [.env.example](../../.env.example)

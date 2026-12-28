@@ -8,7 +8,7 @@ That time and the message for others (``outbox``) appear in one transaction.
 import json
 import os
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -147,40 +147,53 @@ class Catalogue:
 
     def add(self, raster: Raster, data: bytes) -> tuple[int, bool]:
         """The version, and whether it is new. The same file again is only one more delivery."""
-        digest = self._place(data)
-        end = stamp(raster.scan_end) or None
+        return self.add_all([(raster, data)])[0]
+
+    def add_all(self, files: Sequence[tuple[Raster, bytes]]) -> list[tuple[int, bool]]:
+        """All rows or none: what one scan brought must not be known by half."""
+        digests = [self._place(data) for _, data in files]
         with self.transaction() as db:
-            db.execute(
-                "INSERT INTO object VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
-                [digest, len(data), raster.media],
-            )
+            added = [
+                self._insert(db, raster, digest, len(data))
+                for (raster, data), digest in zip(files, digests, strict=True)
+            ]
+        for version_id, _ in added:
+            self.announce(version_id)
+        return added
+
+    @staticmethod
+    def _insert(db: sqlite3.Connection, raster: Raster, digest: str, size: int) -> tuple[int, bool]:
+        end = stamp(raster.scan_end) or None
+        db.execute(
+            "INSERT INTO object VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+            [digest, size, raster.media],
+        )
+        row = db.execute(
+            "SELECT version_id FROM version WHERE (product, region, sha256) = (?, ?, ?)"
+            " AND scan_end IS ? AND revision IS ?",
+            [raster.product, raster.region, digest, end, raster.revision],
+        ).fetchone()
+        new = row is None
+        if new:
             row = db.execute(
-                "SELECT version_id FROM version WHERE (product, region, sha256) = (?, ?, ?)"
-                " AND scan_end IS ? AND revision IS ?",
-                [raster.product, raster.region, digest, end, raster.revision],
+                "INSERT INTO version (product, region, scan_start, scan_end, provider_id,"
+                " revision, sha256, use, issued_at, meta)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING version_id",
+                [
+                    raster.product,
+                    raster.region,
+                    stamp(raster.scan_start) or None,
+                    end,
+                    raster.provider_id,
+                    raster.revision,
+                    digest,
+                    raster.use,
+                    stamp(raster.issued_at) or None,
+                    json.dumps(raster.meta, sort_keys=True, ensure_ascii=False),
+                ],
             ).fetchone()
-            new = row is None
-            if new:
-                row = db.execute(
-                    "INSERT INTO version (product, region, scan_start, scan_end, provider_id,"
-                    " revision, sha256, use, issued_at, meta)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING version_id",
-                    [
-                        raster.product,
-                        raster.region,
-                        stamp(raster.scan_start) or None,
-                        end,
-                        raster.provider_id,
-                        raster.revision,
-                        digest,
-                        raster.use,
-                        stamp(raster.issued_at) or None,
-                        json.dumps(raster.meta, sort_keys=True, ensure_ascii=False),
-                    ],
-                ).fetchone()
-            found: int = row[0]
-            db.execute("INSERT INTO delivery VALUES (?, ?)", [found, stamp(now())])
-        self.announce(found)
+        found: int = row[0]
+        db.execute("INSERT INTO delivery VALUES (?, ?)", [found, stamp(now())])
         return found, new
 
     def announce(self, version_id: int) -> bool:

@@ -1,5 +1,6 @@
 import asyncio
 import io
+import itertools
 import json
 import sqlite3
 from collections.abc import Callable
@@ -17,13 +18,13 @@ from PIL import Image  # noqa: E402
 
 from spatial_ml.rasters import catalogue as catalogue_module  # noqa: E402
 from spatial_ml.rasters import extract, fixture, grids, pictures, preview, store, web  # noqa: E402
-from spatial_ml.rasters.__main__ import add_file, ingest_picture, main  # noqa: E402
+from spatial_ml.rasters.__main__ import add_file, ingest_picture, ingest_store, main  # noqa: E402
 from spatial_ml.rasters.catalogue import Catalogue, Raster  # noqa: E402
 from spatial_ml.rasters.choice import choose  # noqa: E402
 from spatial_ml.rasters.pictures import Unusable  # noqa: E402
 from spatial_ml.rasters.registry import PRODUCTS, QUESTIONS, RIGHTS, require  # noqa: E402
 from spatial_ml.rasters.web import Client, Paused, Reply  # noqa: E402
-from spatial_ml.snapshot import AS_KNOWN, RETROSPECTIVE, Station, select, write  # noqa: E402
+from spatial_ml.snapshot import AS_KNOWN, RETROSPECTIVE, Station, select, stamp, write  # noqa: E402
 
 T = datetime(2030, 1, 1, 12, tzinfo=UTC)
 AGE = timedelta(minutes=30)
@@ -118,7 +119,7 @@ def test_two_contents_without_an_order_are_a_conflict(shelf: Catalogue) -> None:
     shelf.add(raster(0), b"another")
     found = choose(shelf.versions("mtg-clm", "tenerife"), T, RETROSPECTIVE, AGE)
     assert found.version and found.version.scan_end == minutes(-10)
-    assert found.passed_over == ("conflict at 12:00",)
+    assert found.passed_over == ("conflict at 2030-01-01T12:00:00Z",)
 
 
 # --- the catalogue
@@ -528,3 +529,182 @@ def test_the_projection_agrees_with_the_formula_of_the_satellite_operators() -> 
     expected = (np.arctan(east / towards), np.arcsin(up / np.sqrt(towards**2 + east**2 + up**2)))
     found = np.array(grids.to_satellite(p).transform(*TEIDE)) / p["h"]
     assert found == pytest.approx(expected, abs=1e-8)
+
+
+# --- from the list to the catalogue
+
+
+class Shop:
+    """The list and the files of the store, changeable between two questions."""
+
+    def __init__(self) -> None:
+        self.items: list[tuple[str, datetime, str | None, bytes]] = []  # id, start, made, file
+        self.asked: list[str] = []
+        self.before_page: Callable[[int], None] = lambda first: None
+
+    def add(self, name: str, start: float, body: bytes, made: str | None = None) -> None:
+        full = f"W_{name}_C_EUMT_{made}_x" if made else name
+        self.items.append((full, minutes(start), made, body))
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        if url.path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": "t"})
+        if "/products/" in url.path:
+            name = url.path.rsplit("/", 1)[1]
+            self.asked.append(name)
+            body = next(b for i, _, _, b in self.items if i == name)
+            return httpx.Response(200 if body else 404, content=body)
+        first = int(url.params["si"])
+        self.before_page(first)
+        # Stable: files of one scan stay in the order in which they were put here.
+        listed = sorted(self.items, key=lambda i: i[1], reverse=True)
+        page = listed[first : first + int(url.params["c"])]
+        features = [
+            {"properties": {"identifier": name, "updated": stamp(start), "date":
+             f"{stamp(start)}/{stamp(start + timedelta(minutes=10))}",
+             "productInformation": {"size": 1}}}
+            for name, start, _, _ in page
+        ]  # fmt: skip
+        return httpx.Response(200, json={"features": features})
+
+
+CLOUDS = [fixture.cloud_file(np.full((120, 120), n, np.int8)) for n in (1, 2)]
+
+
+@pytest.fixture
+def shop(monkeypatch: pytest.MonkeyPatch, clock: Callable[[datetime], None]) -> Shop:
+    from spatial_ml.rasters import __main__ as program
+    from spatial_ml.rasters.registry import SOURCES
+
+    class Here:
+        """In this process: starting another one for each case is slow."""
+
+        def __init__(self, workers: int) -> None: ...
+        def __enter__(self) -> None: ...
+        def __exit__(self, *_: object) -> None: ...
+
+    monkeypatch.setattr(program, "ProcessPoolExecutor", Here)
+    monkeypatch.setattr(program, "now", lambda: minutes(5))
+    monkeypatch.setitem(SOURCES["eumetsat-search"], "spacing_seconds", 0)
+    monkeypatch.setitem(SOURCES["eumetsat-store"], "spacing_seconds", 0)
+    monkeypatch.setenv(store.KEY, "k")
+    monkeypatch.setenv(store.SECRET, "s")
+    return Shop()
+
+
+def fetch(shelf: Catalogue, shop: Shop) -> dict[str, Any]:
+    async def run() -> dict[str, Any]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(shop)) as http:
+            return await ingest_store(shelf, http, "mtg-clm")
+
+    return asyncio.run(run())
+
+
+def at_noon(shelf: Catalogue) -> Any:
+    return choose(shelf.versions("mtg-clm", "tenerife"), T, RETROSPECTIVE, AGE)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_two_unordered_files_are_a_conflict_in_either_order(
+    shelf: Catalogue, shop: Shop, order: tuple[int, int]
+) -> None:
+    shop.add("older", -20, CLOUDS[0])
+    for n in order:
+        shop.add(f"file{n}", -10, CLOUDS[n])
+    shop.add("not finished", 0, CLOUDS[0])
+    found = fetch(shelf, shop)
+    assert (found["chosen"], found["problem"]) == (None, "conflict")
+    assert sorted(shop.asked) == ["file0", "file1"]
+    choice = at_noon(shelf)
+    assert choice.version is None and choice.passed_over == ("conflict at 2030-01-01T12:00:00Z",)
+    # An older scan that is here already may be used, with its own time and the reason.
+    give(shelf, CLOUDS[0], -10)
+    back = at_noon(shelf)
+    assert back.version.scan_end == minutes(-10) and back.age == timedelta(minutes=10)
+    assert back.passed_over == choice.passed_over
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
+def test_a_known_correction_wins_in_every_order(
+    shelf: Catalogue, shop: Shop, order: tuple[int, ...]
+) -> None:
+    files = [(CLOUDS[0], "20300101120100"), (CLOUDS[1], "20300101120300"),
+             (CLOUDS[0], "20300101120200")]  # fmt: skip
+    for n in order:
+        shop.add(f"f{n}", -10, *files[n])
+    found = fetch(shelf, shop)
+    assert at_noon(shelf).version.revision == "20300101120300" and found["chosen"]
+    assert len(shop.asked) == 1 and len(found["offered"]) == 3
+
+
+@pytest.mark.parametrize("made", [None, "20300101120100"])
+def test_the_same_revision_or_none_decides_only_when_the_content_is_the_same(
+    shelf: Catalogue, shop: Shop, made: str | None
+) -> None:
+    shop.add("a", -10, CLOUDS[0], made)
+    shop.add("b", -10, CLOUDS[0], made)
+    first = fetch(shelf, shop)
+    assert first["chosen"] and "problem" not in first
+    assert [v["new"] for v in first["versions"]] == [True, False]
+    assert at_noon(shelf).version.version_id == first["chosen"]
+    shop.add("c", -10, CLOUDS[1], made)
+    assert fetch(shelf, shop)["problem"] == "conflict"
+
+
+def test_a_group_over_the_end_of_a_page_is_read_to_its_end(shelf: Catalogue, shop: Shop) -> None:
+    for n in range(store.PAGE - 1):
+        shop.add(f"future{n}", 10 * (n + 1), CLOUDS[0])
+    shop.add("a", -10, CLOUDS[0])
+    shop.add("b", -10, CLOUDS[1])  # the first of the second page
+
+    def one_more(first: int) -> None:
+        if first:  # and a new file arrives between the two pages
+            shop.before_page = lambda _: None
+            shop.add("new", 500, CLOUDS[0])
+
+    shop.before_page = one_more
+    found = fetch(shelf, shop)
+    assert found["offered"] == ["a", "b"] and found["problem"] == "conflict"
+
+
+def test_a_list_without_an_end_or_with_a_hole_gives_nothing(shelf: Catalogue, shop: Shop) -> None:
+    for n in range(60):
+        shop.add(f"x{n}", -10, CLOUDS[0])
+    with pytest.raises(Unusable, match="not_whole"):
+        fetch(shelf, shop)
+    shop.before_page = lambda first: shop.items.clear() if first else None
+    with pytest.raises(Unusable, match="list"):
+        fetch(shelf, shop)
+    assert shop.asked == [] and shelf.versions("mtg-clm", "tenerife") == []
+
+
+def test_one_file_of_the_group_fails_and_none_is_kept(shelf: Catalogue, shop: Shop) -> None:
+    shop.add("a", -10, CLOUDS[0])
+    shop.add("b", -10, b"")
+    with pytest.raises(Unusable):
+        fetch(shelf, shop)
+    assert shelf.versions("mtg-clm", "tenerife") == []
+
+
+def test_a_stop_between_two_announcements_chooses_none(
+    shelf: Catalogue, shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shop.add("a", -10, CLOUDS[0])
+    shop.add("b", -10, CLOUDS[1])
+    whole = Catalogue.announce
+
+    def only_first(self: Catalogue, version_id: int) -> bool:
+        if version_id > 1:
+            raise OSError("killed")
+        return whole(self, version_id)
+
+    with monkeypatch.context() as m:
+        m.setattr(Catalogue, "announce", only_first)
+        with pytest.raises(OSError, match="killed"):
+            fetch(shelf, shop)
+    again = Catalogue(shelf.folder)  # a new start
+    assert at_noon(again).passed_over == ("incomplete at 2030-01-01T12:00:00Z",)
+    assert again.reconcile()["announced"] == ["2"]
+    assert at_noon(again).passed_over == ("conflict at 2030-01-01T12:00:00Z",)
+    again.close()

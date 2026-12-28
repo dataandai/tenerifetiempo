@@ -1,4 +1,5 @@
 import json
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,8 @@ from spatial_ml.config import Config  # noqa: E402
 from spatial_ml.models import Training, trend_idw  # noqa: E402
 from spatial_ml.rasters import compare, fixture  # noqa: E402
 from spatial_ml.rasters.__main__ import main  # noqa: E402
-from spatial_ml.snapshot import SnapshotError, read_csv  # noqa: E402
+from spatial_ml.run import benchmark  # noqa: E402
+from spatial_ml.snapshot import SnapshotError, as_json, read_csv, sha256  # noqa: E402
 
 NAN = float("nan")
 
@@ -21,8 +23,14 @@ NAN = float("nan")
 def world(tmp_path_factory: pytest.TempPathFactory) -> Path:
     folder = tmp_path_factory.mktemp("world") / "w"
     fixture.world(folder)
-    compare.run(folder / "m6", folder / "features", Config(), folder / "run")
+    benchmark(folder / "m6", folder / "runs", Config())
+    compare.run(folder / "m6", folder / "features", m6_run(folder), folder / "run")
     return folder
+
+
+def m6_run(folder: Path, name: str = "runs") -> Path:
+    (found,) = [p for p in (folder / name).iterdir() if p.is_dir()]
+    return found
 
 
 def metrics(folder: Path) -> Any:
@@ -38,17 +46,17 @@ def test_an_effect_that_is_there_is_found_and_one_that_is_not_is_not(world: Path
 
 
 def test_a_is_the_model_of_m6_and_all_have_the_same_sites(world: Path) -> None:
-    from spatial_ml.evaluate import moments, predict
-    from spatial_ml.snapshot import read
-
-    found, _ = moments(read(world / "m6"), Config())
-    m6 = {(p.t, p.scheme, p.site): p for p in predict(found, Config(), ("trend_idw",))}
+    recipe = json.loads((m6_run(world) / "config.json").read_bytes())
+    # Otherwise this would not show which of the two was used.
+    assert recipe["recipe"]["residual_power"] != recipe["given"]["residual_power"]
+    lines = read_csv((m6_run(world) / "predictions.csv").read_bytes())
+    m6 = {(r["t"], r["scheme"], r["site"]): r for r in lines if r["model"] == "trend_idw"}
     lines = read_csv((world / "run" / "predictions.csv").read_bytes())
     for line in lines:
         was = m6[line["t"], line["scheme"], line["site"]]
-        assert line["training_sha"] == was.training_sha
+        assert line["training_sha"] == was["training_sha"]
         if line["model"] == "A":
-            assert line["estimate"] == ("" if was.estimate is None else str(was.estimate))
+            assert (line["estimate"], line["reason"]) == (was["estimate"], was["reason"])
 
 
 def test_a_missing_file_gives_the_estimate_of_a_and_the_reason(world: Path) -> None:
@@ -86,23 +94,29 @@ def test_dry_everywhere_keeps_the_cloud_and_an_unknown_site_drops_it() -> None:
 
 
 def test_the_run_comes_back_and_a_change_is_seen(world: Path, tmp_path: Path) -> None:
-    assert compare.replay(world / "run", world / "m6", world / "features") == []
+    assert compare.replay(world / "run", world / "m6", world / "features", m6_run(world)) == []
     fixture.world(tmp_path / "other", cooling=1.0, days=1)
     with pytest.raises(SnapshotError, match="another snapshot"):
-        compare.compute(world / "m6", tmp_path / "other" / "features", Config())
+        compare.compute(world / "m6", tmp_path / "other" / "features", m6_run(world))
     few = tmp_path / "few"
-    compare.run(tmp_path / "other" / "m6", tmp_path / "other" / "features", Config(), few)
+    other = tmp_path / "other"
+    with pytest.raises(SnapshotError, match="made on another"):
+        compare.compute(other / "m6", other / "features", m6_run(world))
+    benchmark(other / "m6", other / "runs", Config())
+    compare.run(other / "m6", other / "features", m6_run(other), few)
     verdicts = json.loads((few / "metrics.json").read_bytes())["site_out"]
     assert verdicts["error_of_A_minus_error_of"]["B"]["verdict"] == "insufficient_evidence"
     table = few / "predictions.csv"
     table.write_bytes(table.read_bytes() + b"\n")
-    assert main(["replay", "--run", str(few), "--snapshot", str(tmp_path / "other" / "m6"),
-                 "--features", str(tmp_path / "other" / "features")]) == 1  # fmt: skip
+    again = ["replay", "--run", str(few), "--snapshot", str(other / "m6")]
+    again += ["--features", str(other / "features"), "--reference", str(m6_run(other))]
+    assert main(again) == 1
 
 
-def test_the_closed_period_stays_closed(world: Path) -> None:
+def test_the_closed_period_stays_closed(world: Path, tmp_path: Path) -> None:
     config = Config(test_from="2030-01-03T00:00:00Z")
-    about, files = compare.compute(world / "m6", world / "features", config)
+    benchmark(world / "m6", tmp_path / "runs", config, open_test=True)
+    about, files = compare.compute(world / "m6", world / "features", m6_run(tmp_path))
     assert about["times"] == {"used": 8, "closed": 40}
     assert b"2030-01-03" not in files["predictions.csv"] + files["points.csv"]
 
@@ -121,3 +135,48 @@ def test_the_height_of_the_sun() -> None:
     assert compare.sun_height(*place, datetime(2026, 6, 21, 13, 8, tzinfo=UTC)) > 84
     assert compare.sun_height(*place, datetime(2026, 12, 27, 7, 30, tzinfo=UTC)) < 0
     assert compare.sun_height(*place, datetime(2026, 12, 27, 8, 30, tzinfo=UTC)) > 0
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "why"),
+    [
+        ("config.json", b'"residual_power": 3.0', b'"residual_power": 2.0', "changed after"),
+        ("predictions.csv", b"trend_idw", b"trend_ide", "changed after"),
+        ("manifest.json", b'"recipe_sha256": "', b'"recipe_sha256": "0', "not the one"),
+    ],
+)
+def test_a_damaged_reference_is_refused(
+    world: Path, tmp_path: Path, file: str, old: bytes, new: bytes, why: str
+) -> None:
+    copy = tmp_path / "m6run"
+    shutil.copytree(m6_run(world), copy)
+    whole = (copy / file).read_bytes()
+    assert old in whole
+    (copy / file).write_bytes(whole.replace(old, new))
+    with pytest.raises(SnapshotError, match=why):
+        compare.compute(world / "m6", world / "features", copy)
+
+
+def test_the_starting_recipe_in_place_of_the_chosen_one_is_noticed(
+    world: Path, tmp_path: Path
+) -> None:
+    """Every checksum fits, only the numbers of the run are of another recipe."""
+    copy = tmp_path / "m6run"
+    shutil.copytree(m6_run(world), copy)
+    config = json.loads((copy / "config.json").read_bytes())
+    config["recipe"] = config["given"]
+    (copy / "config.json").write_bytes(as_json(config))
+    manifest = json.loads((copy / "manifest.json").read_bytes())
+    manifest["recipe_sha256"] = sha256(as_json(config["recipe"]))
+    manifest["files"]["config.json"] = sha256((copy / "config.json").read_bytes())
+    (copy / "manifest.json").write_bytes(as_json(manifest))
+    with pytest.raises(SnapshotError, match="A differs from the reference"):
+        compare.compute(world / "m6", world / "features", copy)
+
+
+def test_why_a_column_was_missed_is_counted_by_cause(world: Path) -> None:
+    found = metrics(world)["site_out"]["error_of_A_minus_error_of"]
+    assert found["B"]["columns_missed"] == {"target_missing": 126}
+    assert found["C"]["columns_missed"] == {"constant_field": 504, "target_missing": 126}
+    assert found["B"]["used_share"] == pytest.approx(882 / 1008)
+    assert compare.kind_of("cloud missing at a training site") == "training_site_missing"

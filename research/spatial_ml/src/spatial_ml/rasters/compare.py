@@ -1,7 +1,8 @@
 """The trend of M6 with and without satellite features. The same sites, folds and errors.
 
-A is the model of M6 as it is. B, C and D give its trend one or two more columns. Where a
-column cannot be used the estimate goes on without it, and the line says why.
+A is the model of M6 as it is, with the recipe that a run of M6 on the same input has chosen:
+A must give the numbers of that run again. B, C and D give its trend one or two more columns.
+Where a column cannot be used the estimate goes on without it, and the line says why.
 """
 
 import json
@@ -9,7 +10,7 @@ import math
 import platform
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import astuple, fields, replace
+from dataclasses import astuple, dataclass, fields, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ from ..config import Config
 from ..evaluate import (
     SCHEMES,
     SPLITS,
+    Excluded,
     Moment,
     Prediction,
     by_model,
@@ -31,7 +33,7 @@ from ..evaluate import (
     predict,
 )
 from ..models import Estimate, Training, trend_idw
-from ..run import TOLERANCE, close, git_state
+from ..run import TOLERANCE, close, csv_of, git_state
 from ..run import compare as lines_that_differ
 from ..sites import project
 from ..snapshot import SnapshotError, as_csv, as_json, moment, publish, read, read_csv, sha256
@@ -154,8 +156,20 @@ def summary(
                 if p.error is not None and not p.reason.startswith(FALLBACK)
             ]  # fmt: skip
             change = difference(shared, "A", name, config)
-            against[name] = {**change, "with_all_columns": len(whole),
-                             "verdict": verdict(change, _changed(kinds, name))}  # fmt: skip
+            missed = Counter(
+                kind
+                for p in kinds.get(name, [])
+                for part in p.reason.removeprefix(FALLBACK).split(", ")
+                if p.reason.startswith(FALLBACK)
+                for kind in (kind_of(part),)
+            )
+            against[name] = {
+                **change,
+                "used_share": _share(kinds, name),
+                "columns_missed": dict(sorted(missed.items())),
+                "with_all_columns": len(whole),
+                "verdict": verdict(change, _changed(kinds, name)),
+            }
         result[scheme] = {
             "full_operation": {m: errors_of(ps) for m, ps in kinds.items()},
             "common_points": {m: errors_of(ps) for m, ps in by_model(shared).items()},
@@ -179,20 +193,99 @@ def summary(
     return result
 
 
+def kind_of(reason: str) -> str:
+    """The three causes are counted apart: they need different answers."""
+    for end, kind in (
+        ("missing here", "target_missing"),
+        ("missing at a training site", "training_site_missing"),
+        ("the same at all training sites", "constant_field"),
+    ):
+        if reason.endswith(end):
+            return kind
+    return "other"
+
+
+def _share(kinds: Mapping[str, list[Prediction]], name: str) -> float | None:
+    """Of the targets with an estimate: in how many at least one more column took part."""
+    plain = {(p.t, p.site): p.estimate for p in kinds.get("A", [])}
+    mine = [p for p in kinds.get(name, []) if p.estimate is not None]
+    return sum(p.estimate != plain[p.t, p.site] for p in mine) / len(mine) if mine else None
+
+
 def _changed(kinds: Mapping[str, list[Prediction]], name: str) -> int:
     plain = {(p.t, p.site): p.estimate for p in kinds.get("A", [])}
     return sum(p.estimate != plain[p.t, p.site] for p in kinds.get(name, []))
 
 
-def compute(source: Path, folder: Path, config: Config) -> tuple[dict[str, Any], dict[str, bytes]]:
+@dataclass(frozen=True, slots=True)
+class Reference:
+    """A run of M6: its chosen recipe, and what it said."""
+
+    recipe: Config
+    about: dict[str, Any]
+    lines: list[dict[str, str]]
+    exclusions: bytes
+
+
+def reference(folder: Path, parent: str) -> Reference:
+    """Refuses a run that is damaged or belongs to another input."""
+    whole = (folder / "manifest.json").read_bytes()
+    manifest = json.loads(whole)
+    files = {}
+    for name in ("config.json", "predictions.csv", "exclusions.csv"):
+        files[name] = (folder / name).read_bytes()
+        if sha256(files[name]) != manifest["files"][name]:
+            raise SnapshotError(f"reference: {name} was changed after the run")
+    recipe = json.loads(files["config.json"])["recipe"]
+    if sha256(as_json(recipe)) != manifest["recipe_sha256"]:
+        raise SnapshotError("reference: the recipe is not the one of its manifest")
+    if manifest["input"]["content_sha256"] != parent:
+        raise SnapshotError("reference: run M6 on this snapshot first, it was made on another")
+    return Reference(
+        Config(**recipe),
+        {
+            "run_id": manifest["run_id"],
+            "manifest_sha256": sha256(whole),
+            "recipe_sha256": manifest["recipe_sha256"],
+            "predictions_sha256": manifest["files"]["predictions.csv"],
+        },
+        [r for r in read_csv(files["predictions.csv"]) if r["model"] == "trend_idw"],
+        files["exclusions.csv"],
+    )
+
+
+def same_as(of: Reference, predictions: Sequence[Prediction], times: set[str]) -> None:
+    """A gives again what M6 gave: the same targets, folds, numbers and gaps."""
+    m6 = {(r["t"], r["scheme"], r["site"]): r for r in of.lines if r["t"] in times}
+    mine = {(p.t, p.scheme, p.site): p for p in predictions if p.model == "A"}
+    if m6.keys() != mine.keys():
+        raise SnapshotError("A has other targets than the reference")
+    for key, p in mine.items():
+        was = m6[key]
+        same = (was["training_sha"], was["measured_text"], was["reason"]) == (
+            p.training_sha, p.measured_text, p.reason)  # fmt: skip
+        if same and p.estimate is not None and was["estimate"]:
+            same = abs(float(was["estimate"]) - p.estimate) <= TOLERANCE
+        elif same:
+            same = p.estimate is None and not was["estimate"]
+        if not same:
+            raise SnapshotError(f"A differs from the reference at {', '.join(key)}")
+
+
+def compute(source: Path, folder: Path, m6: Path) -> tuple[dict[str, Any], dict[str, bytes]]:
     snapshot = read(source)
     made_of, table = features(folder, snapshot.content_sha256)
-    found, _ = moments(snapshot, config)
+    of = reference(m6, snapshot.content_sha256)
+    config = of.recipe
+    found, excluded = moments(snapshot, config)
+    if csv_of(Excluded, excluded) != of.exclusions:
+        raise SnapshotError("other rows are excluded than in the reference")
     # The closed period of M6 stays closed: this comparison never opens it.
     border = moment(config.test_from) if config.test_from else None
     open_times = [at for at in found if border is None or moment(at.t) < border]
     wide = [extended(at, table) for at in open_times]
     predictions = predict(wide, config, tuple(MODELS), MODELS)
+    same_as(of, predictions, {at.t for at in open_times})
     where = {f"{s.provider}/{s.station}": (float(s.longitude), float(s.latitude))
              for s in snapshot.stations}  # fmt: skip
 
@@ -235,6 +328,7 @@ def compute(source: Path, folder: Path, config: Config) -> tuple[dict[str, Any],
         "origin": snapshot.manifest["origin"],
         "mode": snapshot.manifest["mode"],
         "parent_snapshot": snapshot.content_sha256,
+        "reference": of.about,
         "feature_snapshot_hash": made_of["feature_snapshot_hash"],
         "extract_recipe": made_of["recipe"],
         "times": {"used": len(wide), "closed": len(found) - len(wide)},
@@ -245,8 +339,8 @@ def compute(source: Path, folder: Path, config: Config) -> tuple[dict[str, Any],
     return about, files
 
 
-def run(source: Path, folder: Path, config: Config, target: Path) -> dict[str, Any]:
-    about, files = compute(source, folder, config)
+def run(source: Path, folder: Path, m6: Path, target: Path) -> dict[str, Any]:
+    about, files = compute(source, folder, m6)
     manifest = {
         **about,
         "made_at": datetime.now(UTC).isoformat(),
@@ -258,12 +352,12 @@ def run(source: Path, folder: Path, config: Config, target: Path) -> dict[str, A
     return manifest
 
 
-def replay(target: Path, source: Path, folder: Path) -> list[str]:
+def replay(target: Path, source: Path, folder: Path, m6: Path) -> list[str]:
     manifest = json.loads((target / "manifest.json").read_bytes())
     stored = {name: (target / name).read_bytes() for name in manifest["files"]}
     if any(sha256(stored[name]) != digest for name, digest in manifest["files"].items()):
         return ["a file was changed after the run"]
-    about, files = compute(source, folder, Config(**json.loads(stored["config.json"])))
+    about, files = compute(source, folder, m6)
     found = [f"{k} differs" for k, v in about.items() if manifest[k] != v]
     for name in ("predictions.csv", "points.csv"):
         found += lines_that_differ(stored[name], files[name], TOLERANCE)

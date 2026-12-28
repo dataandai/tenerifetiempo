@@ -7,6 +7,7 @@ import json
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -14,10 +15,10 @@ from typing import Any
 import httpx
 
 from .. import snapshot
-from ..config import load
 from ..snapshot import SnapshotError, moment, stamp
 from . import compare, extract, fixture, grids, pictures, preview, store
 from .catalogue import Catalogue, Raster, now
+from .choice import settle
 from .registry import PRODUCTS, SOURCES, require
 from .web import Client, Paused
 
@@ -70,27 +71,40 @@ async def ingest_store(catalogue: Catalogue, http: httpx.AsyncClient, name: str)
         raise store.Blocked(p.get("why_not_model", "no reader for it yet"))
     bearer = await store.token(http)  # first: without it not even the list is asked for
     repeat = timedelta(minutes=p["repeat_minutes"])
-    listing = await client(catalogue, "eumetsat-search", http).get(
-        name, "list", store.search_url(p["collection"], 6)
-    )
-    entry = store.newest(store.entries(listing, repeat), now())
-    body = await store.download(
-        client(catalogue, "eumetsat-store", http), name, p["collection"], entry, bearer
-    )
+    asking = client(catalogue, "eumetsat-search", http)
+    group = await store.newest(asking, name, p["collection"], repeat, now())
+    asking = client(catalogue, "eumetsat-store", http)
+    cuts = []
     with ProcessPoolExecutor(1) as pool:
-        return await asyncio.get_running_loop().run_in_executor(
-            pool, add_file, catalogue.folder, name, body, entry["id"], entry["scan_start"],
-            entry["scan_end"], entry["revision"], entry["issued_at"],
-        )  # fmt: skip
+        # All of them before the first is written down: a missing one leaves no half group.
+        for entry in store.needed(group):
+            body = await store.download(asking, name, p["collection"], entry, bearer)
+            cuts.append(
+                await asyncio.get_running_loop().run_in_executor(
+                    pool, cut_file, name, body, entry["id"], entry["scan_start"],
+                    entry["scan_end"], entry["revision"], entry["issued_at"],
+                )
+            )  # fmt: skip
+    added = await asyncio.to_thread(add_group, catalogue.folder, cuts)
+    end = group[0]["scan_end"]
+    found = [v for v in catalogue.versions(name, extract.REGION) if v.scan_end == end]
+    winner, why = settle(found)
+    return {
+        "scan_end": stamp(end),
+        "offered": [e["id"] for e in group],
+        "versions": [{"version": v, "new": new} for v, new in added],
+        "chosen": winner.version_id if winner else None,
+        **({"problem": why} if why else {}),
+    }
 
 
-def add_file(folder: Path, name: str, body: bytes, provider_id: str, start: datetime,
-             end: datetime, revision: str | None, issued_at: datetime | None
-             ) -> dict[str, Any]:  # fmt: skip
-    """Cut, check and register one netCDF. The whole file is not kept, only its checksum."""
+def cut_file(name: str, body: bytes, provider_id: str, start: datetime, end: datetime,
+             revision: str | None, issued_at: datetime | None
+             ) -> tuple[Raster, bytes]:  # fmt: skip
+    """Check one netCDF and cut it. The whole file is not kept, only its checksum."""
     p = PRODUCTS[name]
     small, about = grids.cut(p["reader"], body)
-    raster = Raster(
+    return Raster(
         product=name,
         region=extract.REGION,
         scan_start=start,
@@ -107,13 +121,35 @@ def add_file(folder: Path, name: str, body: bytes, provider_id: str, start: date
             "credit": pictures.CREDIT.format(year=start.year),
             **about,
         },
-    )
+    ), small
+
+
+def add_group(folder: Path, cuts: list[tuple[Raster, bytes]]) -> list[tuple[int, bool]]:
+    """Files of one scan together, each with the names and checksums of all."""
+    candidates = [
+        {
+            "provider_id": raster.provider_id,
+            "revision": raster.revision,
+            "original_sha256": raster.meta["original_sha256"],
+            "sha256": snapshot.sha256(small),
+        }
+        for raster, small in cuts
+    ]
     catalogue = Catalogue(folder)
     try:
-        version, new = catalogue.add(raster, small)
+        return catalogue.add_all(
+            [(replace(r, meta={**r.meta, "candidates": candidates}), small) for r, small in cuts]
+        )
     finally:
         catalogue.close()
-    return {"version": version, "new": new, "bytes_kept": len(small), "of": len(body), **about}
+
+
+def add_file(folder: Path, name: str, body: bytes, provider_id: str, start: datetime,
+             end: datetime, revision: str | None, issued_at: datetime | None
+             ) -> dict[str, Any]:  # fmt: skip
+    raster, small = cut_file(name, body, provider_id, start, end, revision, issued_at)
+    ((version, new),) = add_group(folder, [(raster, small)])
+    return {"version": version, "new": new, "bytes_kept": len(small), "of": len(body)}
 
 
 async def ingest(catalogue: Catalogue, names: list[str], times: list[datetime]) -> dict[str, Any]:
@@ -181,8 +217,7 @@ def _parser() -> argparse.ArgumentParser:
     c = commands.add_parser("compare", help="the trend of M6 with and without the features")
     c.add_argument("--snapshot", type=Path, required=True)
     c.add_argument("--features", type=Path, required=True)
-    c.add_argument("--config", type=Path)
-    c.add_argument("--accept-raw", action="store_true")
+    c.add_argument("--reference", type=Path, required=True, help="the run of M6 on it")
     c.add_argument("--out", type=Path, required=True)
     c = commands.add_parser("trace", help="from one estimate back to the provider's file")
     c.add_argument("--run", type=Path, required=True)
@@ -193,6 +228,7 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--features", type=Path, required=True)
     c.add_argument("--run", type=Path)
     c.add_argument("--snapshot", type=Path, help="with --run")
+    c.add_argument("--reference", type=Path, help="with --run")
     return parser
 
 
@@ -219,10 +255,7 @@ def _offline(a: argparse.Namespace) -> int:
         case "world":
             fixture.world(a.out)
         case "compare":
-            config = load(a.config)
-            if a.accept_raw:
-                config = config.with_changes(accepted_states=["raw", "validated"])
-            made = compare.run(a.snapshot, a.features, config, a.out)
+            made = compare.run(a.snapshot, a.features, a.reference, a.out)
             print(json.dumps(made, indent=1, ensure_ascii=False))
         case "trace":
             found = compare.trace(a.run, a.features, a.time, a.place)
@@ -230,9 +263,9 @@ def _offline(a: argparse.Namespace) -> int:
         case "replay":
             problems = extract.replay(a.features)
             if a.run and not problems:
-                if not a.snapshot:
-                    raise SnapshotError("--run needs --snapshot")
-                problems = compare.replay(a.run, a.snapshot, a.features)
+                if not a.snapshot or not a.reference:
+                    raise SnapshotError("--run needs --snapshot and --reference")
+                problems = compare.replay(a.run, a.snapshot, a.features, a.reference)
             print("\n".join(problems[:20]) or "the same result")
             return 1 if problems else 0
     return 0
