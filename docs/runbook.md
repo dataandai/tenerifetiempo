@@ -195,6 +195,12 @@ backend/.venv/Scripts/python.exe tools/restore/drill.py    # 0-s kilépési kód
 
 2026-12-27-én 1 022 951 sor, 25,5 MB-os mentés: a visszatöltés 16,5, a teljes próba 96 másodperc volt.
 
+Ugyanez kis linuxos gépen, két korlátozott konténerrel (1 mag, 512 MB), meglévő mentésből és a commitolt kóddal. Kafka és Flink nélkül:
+
+```
+sh tools/restore/linux.sh backups/FILE.dump
+```
+
 Új szerveren a Kafka üres. Ha a mentésben befejezetlen válasz van (`unfinished answers`), az új korszak után, futó Kafka és Flink mellett `relay resend 0` kell. Ezt a lépést új szerveren, valódi mentésből még nem futtattuk.
 
 ## Ellenőrzés: nézet újraépítése

@@ -3,6 +3,7 @@
 | Mező | Állapot |
 |---|---|
 | Mérföldkő | M0–M4.5 kész, Ádám elfogadta · M5.0 a külső review-n pontosításokkal elfogadva · M5.1a (Cabildo-adapter) kész · M5.1b (AEMET, METAR, levegőminőség) kész és élőben fut, mindkettő külső ellenőrzésre vár · **M5.1c (aszinkron gyűjtés, ismétlésszűrés) kész, külső ellenőrzésre vár. A fejlesztői rendszeren kikapcsolt szűréssel fut** |
+| **1.0** | A, B és C szakasz kész a helyi `v1.0` ágon, **nincs pusholva**: reprodukálhatóság, Roseta-felület öt nyelven kedvencekkel, közös idővonal külön előnézetben ([átadás](review/1.0-RESPONSE.md)) |
 | Kutatás, a terméktől elkülönítve | **M6.1** kész, külső ellenőrzésre vár: hőmérséklet becslése elrejtett állomásokra ([átadás](review/M6.1-RESPONSE.md), [ADR-008 javaslat](review/ADR-008.md)). A `main` ágon, 2026-12-27 óta |
 | Kutatás, a terméktől elkülönítve | **M7.0–M7.1** kész, külső ellenőrzésre vár: műhold- és radarképek helyi előnézetben, a számszerű út kitalált adaton lefutott ([átadás](review/M7.1-RESPONSE.md), [ADR-009 javaslat](review/ADR-009.md)). A valódi műholdadat EUMETSAT-kulcsra vár. A `main` ágon, 2026-12-27 óta |
 | Következő ellenőrzés | [M5.1c](review/M5.1c-RESPONSE.md), R1–R8 pontok. Még az [M5.1a](review/M5.1a-RESPONSE.md), [R1](review/R1.md) és [R2](review/R2.md) is függetlenül ellenőrizendő |
@@ -10,8 +11,9 @@
 | Megvalósítás | Döntési logika, Cabildo-válasz értelmezése, PostgreSQL ledger és nézet, folyamatos Cabildo-gyűjtő, egyeztetés, olvasó API, `backend/`. Kafka–Flink-út, visszajátszás. Völgy, Állomás és Térkép nézet, telepíthető app, `frontend/` |
 | Ellenőrzött kódverzió | `3362701`. A Kafka–Flink-, felület- és böngészős tesztek a `0db7e33` előtti állapoton, illetve azon futottak |
 | Utolsó futás | 2026-12-27: 338 alap-, 363 adatbázis-, 29 Kafka–Flink-, 66 felület- és 34 böngészős teszt PASS, ruff és mypy hibátlan |
-| Legnagyobb nyitott kérdés | Mikor kapcsolható be az ismétlésszűrés. Becslés: napi kb. 1000 MB helyett 77 MB ([mérések](review/M5.1c-BENCHMARK.md)) |
-| Következő művelet | Külső ellenőrzés, egynapos élő próba. Utána Ádám dönt a `shadow` módról. A fejlesztői adatbázis 2026-12-27 óta a 0010-es sémán van |
+| 1.0 tesztjei | 2026-12-28: 105 felület-, 103 böngészős és 139 kutatási teszt PASS, Linuxon 338 alap- és 105 felületteszt PASS |
+| Legnagyobb nyitott kérdés | Mikor kapcsolható be az ismétlésszűrés. Két nap valódi adatán 0 eltérés, 1261 helyett 304 MB. A napi 77 MB-os becslés túl kedvező, akár kb. 500 MB is lehet ([mérések](review/M5.1c-BENCHMARK.md)) |
+| Következő művelet | Ádám döntései az [1.0 átadás](review/1.0-RESPONSE.md) végén: push, `shadow` mód, képek és becslés az appban, EUMETSAT-kulcs. A fejlesztői adatbázis 2026-12-27 óta a 0010-es sémán van |
 
 **Kész:** [forrásfelderítés](docs/discovery.md), [R0 átadás](review/R0.md). A 7/TEMP szenzor 668, a 7-es állomás időbélyege a mérés alapján UTC.
 
@@ -45,7 +47,7 @@
 
 **Völgy nézet:** 2026-12-27 óta kilenc sor, Ádám döntése. A nyolc eredeti Cabildo-állomás mellé bekerült az AEMET C458Z (Valle de La Orotava, 371 m), „AEMET” jelöléssel. A napi szélsőértéke óránkénti mérésekből való, ezt a nézet kiírja. A többi AEMET-állomás a térképen marad.
 
-**M5, visszaállítás (T20):** a teljes élő adatbázis mentése egy üres, külön szerverre visszatöltve 2026-12-27-én: 18 tábla, 1 022 951 sor, mind azonos. A szerkezet és a jogok egyeznek egy tiszta telepítéssel, a `verify` 843 256 soron és a nézet újraépítése is 0 eltérést adott. A próba a szándékosan elrontott számot és jogosultságot is megtalálta. Megismételhető: `tools/restore/drill.py`, [runbook](docs/runbook.md). Nem futott: másik gépre és Linuxra, valamint félbemaradt válaszok újraküldése valódi mentésből, üres Kafkával.
+**M5, visszaállítás (T20):** a teljes élő adatbázis mentése egy üres, külön szerverre visszatöltve 2026-12-27-én: 18 tábla, 1 022 951 sor, mind azonos. A szerkezet és a jogok egyeznek egy tiszta telepítéssel, a `verify` 843 256 soron és a nézet újraépítése is 0 eltérést adott. A próba a szándékosan elrontott számot és jogosultságot is megtalálta. Megismételhető: `tools/restore/drill.py`, [runbook](docs/runbook.md). 2026-12-28-án korlátozott linuxos konténerekben is lefutott (`tools/restore/linux.sh`). Nem futott: másik fizikai gépre, valamint félbemaradt válaszok újraküldése valódi mentésből, üres Kafkával.
 
 **M5, Tenger nézet:** nincs elkezdve. Az IOC tengerszintmérőhöz regisztráció és kulcs kell ([források](docs/SOURCES.md)), a két bójához írásos engedély.
 
