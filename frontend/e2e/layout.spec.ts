@@ -7,7 +7,8 @@ test.skip(({ viewport }) => viewport?.width !== 390, "sets its own sizes, once i
 
 const VIEWS = { "#/volgy": ".valley li", "#/terkep": ".marker", "#/allomas/7": ".plot" };
 
-async function open(page: Page, hash: string, ready: string) {
+async function open(page: Page, hash: string, ready: string, language = "hu") {
+  await page.addInitScript((l) => localStorage.setItem("tenerifetiempo.locale.v1", l), language);
   const data = valley();
   data.stations[1]!.station.name = "Las Cañadas del Teide-Montaña de las Vegas Superior";
   data.stations[6]!.latest!.value_text = "-10.254";
@@ -81,6 +82,23 @@ for (const [hash, ready] of Object.entries(VIEWS)) {
     }
   });
 }
+
+for (const language of ["es", "en", "de", "it"])
+  for (const [hash, ready] of Object.entries(VIEWS))
+    test(`${hash} in ${language}, narrow, with large letters, and wide`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 844 });
+      await open(page, hash, ready, language);
+      await sound(page);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      const name = hash.replace(/\W+/g, "-");
+      await page.screenshot({ path: `test-results/language${name}-${language}.png`, fullPage: true });
+      await page.setViewportSize({ width: 1280, height: 960 });
+      await sound(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addStyleTag({ content: ":root:root { font-size: 200% }" });
+      await sound(page);
+    });
 
 test("without its picture the page keeps its place and its numbers", async ({ page }) => {
   await page.route("**/*.webp", (r) => r.abort());

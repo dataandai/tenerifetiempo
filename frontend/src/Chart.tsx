@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { History, Measured } from "./api";
-import { clockText, dayText, unitText, valueText } from "./format";
+import { clockText, unitText } from "./format";
+import type { Reason } from "./freshness";
+import { useWords } from "./language";
 
 const WIDTH = 350;
 const LEFT = 30;
@@ -9,19 +11,19 @@ const TOP = 14;
 const BOTTOM = 190;
 const HOUR = 3_600_000;
 
-type Item = { at: number; point: Measured | null; why: string };
+type Item = { at: number; point: Measured | null; why: Reason };
 
 /** Every time of the day so far: measured, disputed or missing. In time order. */
 export function items(history: History): Item[] {
   const points = history.points.map((point) => ({
     at: Date.parse(point.observed_at),
     point: point.value_text === null ? null : point,
-    why: point.state === "conflict" ? "ellentmondó mérések" : "visszavont mérés",
+    why: point.state === "conflict" ? "conflict" as const : "withdrawn" as const,
   }));
   const missing = history.missing.map(({ observed_at, reason }) => ({
     at: Date.parse(observed_at),
     point: null,
-    why: reason === "source_empty" ? "a műszer nem adott értéket" : "nem érkezett mérés",
+    why: reason,
   }));
   return [...points, ...missing].sort((a, b) => a.at - b.at);
 }
@@ -37,8 +39,6 @@ export function ticks(low: number, high: number): number[] {
   );
 }
 
-const RHYTHM: Record<number, string> = { 60: "óránként", 30: "félóránként" };
-
 export function Chart({
   history,
   now,
@@ -48,20 +48,19 @@ export function Chart({
   now: number | null;
   every: number;
 }) {
+  const { t, f } = useWords();
   const [chosen, setChosen] = useState<number | null>(null);
   const all = items(history);
   const start = Date.parse(history.start);
   const end = Date.parse(history.end);
   const title =
-    now !== null && now < end
-      ? `Mai mérések, ${RHYTHM[every] ?? `${every} percenként`}`
-      : `${dayText(start)} mérései`;
+    now !== null && now < end ? t.chartToday(every) : t.chartOf(f.day(start));
   const { lowest, highest } = history;
   if (all.length === 0 || lowest === null || highest === null)
     return (
       <section className="chart">
         <h2>{title}</h2>
-        <p className="small">Erről a napról nincs ábrázolható mérés.</p>
+        <p className="small">{t.noChart}</p>
       </section>
     );
 
@@ -75,8 +74,8 @@ export function Chart({
   const y = (value: number) => BOTTOM - ((value - bottom) / (top - bottom)) * (BOTTOM - TOP);
   const measured = all.filter((i) => i.point !== null);
   const gaps = all.length - measured.length;
-  const unit = (m: Measured) => `${valueText(m.value_text ?? "")} ${unitText(m.unit ?? "")}`;
-  const reading = item.point ? unit(item.point) : item.why;
+  const unit = (m: Measured) => `${f.value(m.value_text ?? "")} ${unitText(m.unit ?? "")}`;
+  const reading = item.point ? unit(item.point) : t.reasons[item.why];
   const hours = Array.from({ length: Math.floor((end - start) / (3 * HOUR)) + 1 }, (_, n) => n * 3);
 
   return (
@@ -84,11 +83,11 @@ export function Chart({
       <h2 id="chart-title">{title}</h2>
       <dl className="extremes">
         <div>
-          <dt>Legalacsonyabb, {clockText(Date.parse(lowest.observed_at))}</dt>
+          <dt>{t.chartLowest}, {clockText(Date.parse(lowest.observed_at))}</dt>
           <dd>{unit(lowest)}</dd>
         </div>
         <div>
-          <dt>Legmagasabb, {clockText(Date.parse(highest.observed_at))}</dt>
+          <dt>{t.chartHighest}, {clockText(Date.parse(highest.observed_at))}</dt>
           <dd>{unit(highest)}</dd>
         </div>
       </dl>
@@ -96,13 +95,19 @@ export function Chart({
         className="plot"
         viewBox={`0 0 ${WIDTH} 214`}
         role="img"
-        aria-label={`${measured.length} mért érték. Legalacsonyabb ${unit(lowest)} ${clockText(Date.parse(lowest.observed_at))}-kor, legmagasabb ${unit(highest)} ${clockText(Date.parse(highest.observed_at))}-kor.`}
+        aria-label={t.chartSummary(
+          measured.length,
+          unit(lowest),
+          clockText(Date.parse(lowest.observed_at)),
+          unit(highest),
+          clockText(Date.parse(highest.observed_at)),
+        )}
       >
         {scale.map((value) => (
           <g key={value}>
             <line x1={LEFT} x2={RIGHT} y1={y(value)} y2={y(value)} className="grid" />
             <text x="0" y={y(value) + 4.5}>
-              {valueText(String(value))}
+              {f.value(String(value))}
             </text>
           </g>
         ))}
@@ -145,9 +150,7 @@ export function Chart({
         <span>{clockText(item.at)}</span> <strong>{reading}</strong>
       </p>
       {!history.complete && (
-        <p className="small">
-          A beérkezett mérésekből. {gaps} időpontban nincs érték, ott a grafikon üres.
-        </p>
+        <p className="small">{t.gaps(gaps)}</p>
       )}
     </section>
   );

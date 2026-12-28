@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import coast from "./assets/coast.webp";
 import night from "./assets/night.webp";
 import pine from "./assets/pine.webp";
+import { useWords } from "./language";
 import type { Scene } from "./scene";
 
 const PICTURES: Record<Scene, string> = { coast, night, pine };
@@ -24,4 +25,9 @@ export function Picture({ scene }: { scene: Scene }) {
       <div className="trim" />
     </>
   );
+}
+
+/** Whose clock the times on the page are. */
+export function Clock() {
+  return <span>{useWords().t.canaryTime}</span>;
 }

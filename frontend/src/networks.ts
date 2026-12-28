@@ -1,95 +1,59 @@
-/** Who measures, how often, and what each measurement is called. */
+/** Who measures, and what may be shown. The words for it are in texts/. */
 
 import type { Station } from "./api";
+import type { Texts } from "./texts/es";
 
-interface Network {
-  /** After the place: "2368,93 m, AEMET-állomás". */
-  station: string;
-  /** In a row of the valley. Null: the Cabildo's, as most of them are. */
-  short: string | null;
-  /** What a number of this network means, where it differs from the Cabildo's. */
-  meaning: string | null;
-  source: string;
-  site: string;
-  terms: string;
-}
+export type Network = keyof Texts["networks"];
+type Measurement = keyof Texts["measurements"];
 
-const CABILDO: Network = {
-  station: "Cabildo-állomás",
-  short: null,
-  meaning: null,
-  source: "Cabildo de Tenerife",
-  site: "datos.tenerife.es",
-  terms: "CC BY",
+const SITES: Record<Network, string> = {
+  cabildo: "datos.tenerife.es",
+  aemet: "opendata.aemet.es",
+  metar: "aviationweather.gov",
+  air: "gobiernodecanarias.org",
 };
-const NETWORKS: Record<string, Network> = {
-  cabildo: CABILDO,
-  aemet: {
-    station: "AEMET-állomás",
-    short: "AEMET",
-    meaning: "Óránként egy mérés, 30–40 perccel később jelenik meg.",
-    source: "© AEMET",
-    site: "opendata.aemet.es",
-    terms: "a spanyol meteorológiai szolgálat adata",
-  },
-  metar: {
-    station: "repülőtéri jelentés",
-    short: "METAR",
-    meaning: "Félóránként egy jelentés, egész fokra és egész csomóra kerekítve adják ki.",
-    source: "repülőtéri METAR, NOAA/NWS",
-    site: "aviationweather.gov",
-    terms: "nyilvánosan elérhető jelentés",
-  },
-  air: {
-    station: "légszennyezettség-mérő állomás",
-    short: "levegőminőség",
-    meaning: "Órás átlagok, nem pillanatnyi értékek.",
-    source: "Gobierno de Canarias, levegőminőség",
-    site: "gobiernodecanarias.org",
-    terms: "csak saját használatra",
-  },
-};
+export const siteOf = (network: Network) => SITES[network];
 
-export const networkOf = (station: Pick<Station, "provider">): Network =>
-  NETWORKS[station.provider ?? "cabildo"] ?? CABILDO;
+export const networkOf = ({ provider }: Pick<Station, "provider">): Network =>
+  provider !== undefined && Object.hasOwn(SITES, provider) ? (provider as Network) : "cabildo";
 
 /** Each network once, in the order above. */
 export function networksOf(stations: Pick<Station, "provider">[]): Network[] {
   const found = new Set(stations.map(networkOf));
-  return Object.values(NETWORKS).filter((network) => found.has(network));
+  return (Object.keys(SITES) as Network[]).filter((network) => found.has(network));
 }
 
 /** In the order of the station page. A quantity that is not here is not shown. */
-export const MEASUREMENTS: [string, string][] = [
-  ["TEMP", "Léghőmérséklet"],
-  ["TEMP_MIN_1H", "Az óra legkisebb hőmérséklete"],
-  ["TEMP_MAX_1H", "Az óra legnagyobb hőmérséklete"],
-  ["HUM", "Páratartalom"],
-  ["RAIN", "Eső"],
-  ["RAIN_1H", "Eső egy óra alatt"],
-  ["RAIN_1H_DISDROMETER", "Eső egy óra alatt, cseppmérővel"],
-  ["WSP", "Szél"],
-  ["WDR", "Szélirány"],
-  ["GUST", "Széllökés"],
-  ["GUST_1H", "Az óra legerősebb széllökése"],
-  ["GUST_DIR_1H", "A széllökés iránya"],
-  ["RAD", "Napsugárzás"],
-  ["PRES", "Légnyomás a műszer magasságában"],
-  ["VIS", "Látótávolság"],
-  ["TEMP_SURFACE", "Hőmérséklet a talaj fölött"],
-  ["TEMP_SOIL_5CM", "Talajhőmérséklet, 5 cm"],
-  ["TEMP_SOIL_20CM", "Talajhőmérséklet, 20 cm"],
-  ["PM10", "Szálló por, PM10"],
-  ["PM25", "Szálló por, PM2,5"],
-  ["PM1", "Szálló por, PM1"],
-  ["O3", "Ózon"],
-  ["NO2", "Nitrogén-dioxid"],
-  ["NO", "Nitrogén-monoxid"],
-  ["SO2", "Kén-dioxid"],
-  ["CO", "Szén-monoxid"],
-  ["BENZENE", "Benzol"],
-  ["TOLUENE", "Toluol"],
-  ["XYLENE", "m- és p-xilol"],
-  ["TRS", "Redukált kénvegyületek"],
+export const MEASUREMENTS: Measurement[] = [
+  "TEMP",
+  "TEMP_MIN_1H",
+  "TEMP_MAX_1H",
+  "HUM",
+  "RAIN",
+  "RAIN_1H",
+  "RAIN_1H_DISDROMETER",
+  "WSP",
+  "WDR",
+  "GUST",
+  "GUST_1H",
+  "GUST_DIR_1H",
+  "RAD",
+  "PRES",
+  "VIS",
+  "TEMP_SURFACE",
+  "TEMP_SOIL_5CM",
+  "TEMP_SOIL_20CM",
+  "PM10",
+  "PM25",
+  "PM1",
+  "O3",
+  "NO2",
+  "NO",
+  "SO2",
+  "CO",
+  "BENZENE",
+  "TOLUENE",
+  "XYLENE",
+  "TRS",
 ];
 export const DIRECTIONS = ["WDR", "GUST_DIR_1H"];

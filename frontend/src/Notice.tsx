@@ -1,43 +1,39 @@
 import type { Station } from "./api";
+import { useWords } from "./language";
 import type { Live } from "./live";
-import { networksOf } from "./networks";
-import { timeText } from "./format";
+import { networksOf, siteOf } from "./networks";
 
 /** Why the page may not show the present. Nothing if all is well. */
 export function Notice({ live }: { live: Live<{ as_of: string }> }) {
+  const { t, f } = useWords();
   if (live.data === null)
     return (
       <p className={live.failed ? "notice error" : "notice"} role="status">
-        {live.failed ? "Nem érhető el a mérési szolgáltatás. Nincs korábbi mentett adat." : "Betöltés…"}
+        {live.failed ? t.noService : t.loading}
       </p>
     );
-  if (live.now === null)
-    return (
-      <p className="notice" role="status">
-        A készülék órája megváltozott, a mérések kora nem ismert. Friss adatra várunk.
-      </p>
-    );
-  if (!live.failed) return null;
+  if (live.now !== null && !live.failed) return null;
   return (
     <p className="notice" role="status">
-      Nincs kapcsolat. Utolsó frissítés: {timeText(Date.parse(live.data.as_of), live.now)}. Az
-      állomások állapota is akkori.
+      {live.now === null ? t.clockChanged : t.offline(f.time(Date.parse(live.data.as_of), live.now))}
     </p>
   );
 }
 
 /** The sources of what this page shows. */
 export function Source({ stations }: { stations: Station[] }) {
+  const { t } = useWords();
   return (
     <p className="source">
-      Forrás:{" "}
-      {networksOf(stations).map(({ source, site, terms }, n) => (
-        <span key={site}>
+      {t.source}:{" "}
+      {networksOf(stations).map((network, n) => (
+        <span key={network}>
           {n > 0 && "; "}
-          {source}, <span lang="es">{site}</span>, {terms}
+          {t.networks[network].source}, <span lang="es">{siteOf(network)}</span>,{" "}
+          {t.networks[network].terms}
         </span>
       ))}
-      . A nyers értéket a szolgáltató még nem ellenőrizte. Az idő kanári idő.
+      . {t.sourceNote}
     </p>
   );
 }

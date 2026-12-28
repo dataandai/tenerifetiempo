@@ -28,6 +28,10 @@ test("T16: opened without a network, the program starts and the numbers are old"
   });
   expect(stored).toContain("/");
   expect(stored.filter((path) => path.startsWith("/api") || path.endsWith(".woff"))).toEqual([]);
+  for (const kind of [/coast.*webp$/, /pine.*webp$/, /night.*webp$/, /nunito-400.*woff2$/, /nunito-700.*woff2$/, /space-grotesk.*woff2$/])
+    expect(stored.filter((path) => kind.test(path))).toHaveLength(1);
+  // Nothing of the design package or of the tests is in the program.
+  expect(stored.filter((path) => /screens|demo|labels|isla|fixture|\.ttf|triptych/i.test(path))).toEqual([]);
 
   await context.unroute("**/api/v1/valleys/orotava");
   await context.setOffline(true);
@@ -44,6 +48,14 @@ test("T16: opened without a network, the program starts and the numbers are old"
   await again.reload();
   await expect(again.locator(".valley")).toBeVisible();
   await expect(again.locator(".value")).toHaveCount(0);
+
+  // The other languages, the pictures and the letters are on the device too.
+  await again.locator("button.lang").click();
+  await again.getByRole("button", { name: "Deutsch" }).click();
+  await again.reload();
+  await expect(again.getByRole("status")).toContainText("Keine Verbindung. Letzte Aktualisierung");
+  const picture = again.locator(".art");
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
 
 test("the program can be installed", async ({ page }) => {

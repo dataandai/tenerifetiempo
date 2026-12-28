@@ -26,7 +26,9 @@ async function check(page: Page, name: string) {
         return box.width > 0 && (box.left < -0.5 || box.right > innerWidth + 0.5);
       })
       .map((e) => e.outerHTML.slice(0, 80)),
+    // The closed language panel has no size. It is measured open, in language.spec.ts.
     small: [...document.querySelectorAll("a, button, input")]
+      .filter((e) => !e.closest("dialog:not([open])"))
       .filter((e) => e.getBoundingClientRect().height < 44)
       .map((e) => e.outerHTML.slice(0, 80)),
   }));

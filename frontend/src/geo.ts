@@ -22,11 +22,11 @@ export function metresBetween(a: Place, b: Place): number {
   return Math.hypot((a.lat - b.lat) * RAD * north, (a.lon - b.lon) * RAD * east);
 }
 
-/** "840 m", "4,2 km", "37 km" */
+/** "840 m", "4.2 km", "37 km" */
 export function distanceText(metres: number): string {
   if (metres < 995) return `${Math.round(metres / 10) * 10} m`;
   const km = metres / 1000;
-  return `${km < 9.95 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km`;
+  return `${km < 9.95 ? km.toFixed(1) : Math.round(km)} km`;
 }
 
 // One flat plane for the whole map: x to the east, y to the south, in kilometres.

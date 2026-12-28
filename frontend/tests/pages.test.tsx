@@ -8,18 +8,18 @@ const T = Date.parse(AS_OF);
 test("the valley shows its own value or the reason, never another one", () => {
   const shown = valley().stations.map((s) => {
     const { value, notes, reason } = cell("now", s.latest, s.today, T);
-    return [value?.text ?? null, reason || notes.map((note) => note.text).join()];
+    return [value?.text ?? null, reason ?? notes.join()];
   });
   expect(shown).toEqual([
-    ["15.66", "nyers"],
-    ["15.8", "régebbi mérés,nyers"],
-    [null, "nincs friss mérés"],
-    [null, "ellentmondó mérések"],
-    [null, "nincs mérés"],
-    ["0", "nyers"],
-    ["-10.25", "ellenőrzött"],
-    ["15.2", "régebbi mérés,nyers"],
-    ["22.6", "nyers"],
+    ["15.66", "raw"],
+    ["15.8", "older,raw"],
+    [null, "not_fresh"],
+    [null, "conflict"],
+    [null, "no_reading"],
+    ["0", "raw"],
+    ["-10.25", "checked"],
+    ["15.2", "older,raw"],
+    ["22.6", "raw"],
   ]);
 });
 
@@ -28,9 +28,8 @@ test("the extremes keep their own time and an incomplete day says so", () => {
   expect(cell("lowest", latest, today, T)).toEqual({
     value: { text: "7.9", unit: "ºC" },
     at: "2026-01-15T06:20:00Z",
-    notes: [{ text: "nyers" }, { text: "hiányos nap" }],
-    reason: "",
-    incomplete: true,
+    notes: ["raw", "incomplete"],
+    reason: null,
   });
 });
 
@@ -40,7 +39,7 @@ test("T17: after midnight yesterday's extreme is not today's", () => {
   expect(cell("highest", latest, today, midnight - 1).value?.text).toBe("16.1");
   expect(cell("highest", latest, today, midnight)).toMatchObject({
     value: null,
-    reason: "nincs mai mérés",
+    reason: "none_today",
   });
 });
 
@@ -49,7 +48,7 @@ test("T17: gaps and conflicts keep their place in time", () => {
   expect(all).toHaveLength(75);
   expect(all.every((item, n) => n === 0 || item.at - all[n - 1]!.at === 600_000)).toBe(true);
   expect(all.filter((item) => item.point === null)).toHaveLength(13);
-  expect(all[30]).toMatchObject({ point: null, why: "ellentmondó mérések" });
+  expect(all[30]).toMatchObject({ point: null, why: "conflict" });
 });
 
 test.each([

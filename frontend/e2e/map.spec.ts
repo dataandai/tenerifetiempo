@@ -22,7 +22,9 @@ async function check(page: Page, name: string) {
     const boxes = [...document.querySelectorAll(".marker")].map((e) => e.getBoundingClientRect());
     return {
       wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      // The closed language panel has no size. It is measured open, in language.spec.ts.
       small: [...document.querySelectorAll("a, button")]
+        .filter((e) => !e.closest("dialog:not([open])"))
         .filter((e) => {
           const box = e.getBoundingClientRect();
           return box.height < 44 || box.width < 44;

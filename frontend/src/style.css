@@ -28,8 +28,19 @@ button { font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid #963985; outline-offset: -3px; }
 
 .shell { max-width: 1080px; min-height: 100vh; margin: auto; padding: 0 env(safe-area-inset-right) var(--bar) env(safe-area-inset-left); background: #fff; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 60px; padding: 0 var(--gap); }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 60px; padding: 0 var(--gap); }
 .brand { display: flex; align-items: center; gap: 8px; font: 700 1.25rem var(--head); letter-spacing: -0.045em; }
+.lang { margin-left: auto; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 24px; background: #fff; color: var(--blue); font-size: 0.9375rem; }
+.lang svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
+.panel { width: min(100%, 440px); max-width: 100%; max-height: 92dvh; margin: auto auto 0; padding: 0; overflow: auto; border: 0; border-radius: 24px 24px 0 0; color: inherit; }
+.panel::backdrop { background: #092e5566; }
+.panel-body { padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; }
+.panel-head h2 { font-size: 1.5625rem; }
+.close { width: 44px; height: 44px; border: 0; background: none; font-size: 1.625rem; line-height: 1; }
+.choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 56px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 10px; background: none; font-size: 1.125rem; }
+.choice:hover { background: var(--mist); }
+.choice[aria-pressed="true"] { background: var(--cream); }
 .art { display: block; width: 100%; height: auto; aspect-ratio: 2.55; object-fit: cover; object-position: 50% 65%; background: #c2e6f4; }
 .trim { height: 8px; background: url(./assets/trim.svg) repeat-x; }
 .content { min-width: 0; padding: 0 var(--gap); }
@@ -141,6 +152,7 @@ em.plain { color: inherit; font-weight: 400; }
   .top { min-height: 76px; }
   .page { display: grid; grid-template-columns: 45% 55%; align-items: start; }
   .visual { position: sticky; top: 0; }
+  .panel { margin: auto; border-radius: 24px; }
   .art { aspect-ratio: 2.24; }
   .meta, .station .meta { margin-top: 0; }
   .map { margin-top: 0; }

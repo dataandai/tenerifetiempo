@@ -18,8 +18,8 @@ test("T16: limits of freshness, to the millisecond", () => {
     "fresh",
     "older",
     "older",
-    "nincs friss mérés",
-    "hibás időpont",
+    "not_fresh",
+    "future",
   ]);
 });
 

@@ -20,9 +20,9 @@ test("distances are written without false precision", () =>
     "0 m",
     "840 m",
     "990 m",
-    "1,0 km",
-    "4,2 km",
-    "9,9 km",
+    "1.0 km",
+    "4.2 km",
+    "9.9 km",
     "10 km",
     "37 km",
   ]));

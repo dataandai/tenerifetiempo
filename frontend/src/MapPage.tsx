@@ -1,14 +1,14 @@
 import { type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Latest, type Snapshot, type Station, snapshotUrl } from "./api";
 import coast from "./coast.json";
-import { heightText, timeText, valueText } from "./format";
 import { current, unusable } from "./freshness";
+import { useWords } from "./language";
 import { Line } from "./Line";
 import { distanceText, grouped, metresBetween, type Place, toPlace, toPlane, type XY } from "./geo";
 import { useLive } from "./live";
 import { networkOf } from "./networks";
 import { Notice, Source } from "./Notice";
-import { Page } from "./Page";
+import { Clock, Page } from "./Page";
 
 /** The space of one marker: the point, its number and its time. */
 export const BOX = { width: 50, height: 48 };
@@ -49,6 +49,7 @@ let kept: { view: View; choice: Choice | null } = { view: WHOLE, choice: null };
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export function MapPage() {
+  const { t } = useWords();
   const live = useLive<Snapshot>(snapshotUrl);
   const [view, setView] = useState(kept.view);
   const [choice, setChoice] = useState(kept.choice);
@@ -99,9 +100,9 @@ export function MapPage() {
             />
           )}
           <p className="source">
-            Partvonal: ©{" "}
+            {t.coastline}: ©{" "}
             <a className="inline" href="https://www.openstreetmap.org/copyright" rel="noreferrer">
-              OpenStreetMap közreműködői
+              {t.osm}
             </a>
             , ODbL
           </p>
@@ -110,10 +111,10 @@ export function MapPage() {
     >
       <header className="title">
         <div className="meta">
-          <span>Kanári idő</span>
+          <Clock />
         </div>
-        <h1>Ahol műszer áll</h1>
-        <p>Léghőmérséklet, °C. A pontok között nincs adat.</p>
+        <h1>{t.mapTitle}</h1>
+        <p>{t.mapNote}</p>
       </header>
       {sites.length > 0 && (
         <>
@@ -121,21 +122,21 @@ export function MapPage() {
             <Card choice={choice} sites={sites} now={live.now} />
           </div>
           <ul className="legend">
-            <li><i className="full" />mért érték</li>
-            <li><i className="aged" />régebbi mérés</li>
-            <li><i className="empty" />nincs friss érték</li>
-            <li><i className="many">5</i>ennyi állomás</li>
+            <li><i className="full" />{t.legendFull}</li>
+            <li><i className="aged" />{t.legendOlder}</li>
+            <li><i className="empty" />{t.legendEmpty}</li>
+            <li><i className="many">5</i>{t.legendMany}</li>
           </ul>
           <div className="locate">
             <button type="button" onClick={locate} disabled={asking === "waiting"}>
-              Hol vagyok?
+              {t.whereAmI}
             </button>
             <span className="small" role="status">
               {asking === "refused"
-                ? "A helyzeted nem érhető el. A térkép enélkül is működik."
+                ? t.whereRefused
                 : asking === "waiting"
-                  ? "Helyzet lekérése…"
-                  : "A helyzeted a készüléken marad."}
+                  ? t.whereWaiting
+                  : t.wherePrivate}
             </span>
           </div>
         </>
@@ -155,6 +156,7 @@ interface IslandProps {
 }
 
 function Island({ sites, now, view, setView, choice, setChoice }: IslandProps) {
+  const { t, f } = useWords();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(360);
   useLayoutEffect(() => {
@@ -263,7 +265,7 @@ function Island({ sites, now, view, setView, choice, setChoice }: IslandProps) {
       className="map"
       role="group"
       tabIndex={0}
-      aria-label="Tenerife térképe. Nyilakkal mozgatható, plusz és mínusz a nagyítás, Enter a térkép közepéhez legközelebbi állomás."
+      aria-label={t.mapLabel}
       style={{ height: HEIGHT }}
       onPointerDown={down}
       onPointerMove={move}
@@ -317,7 +319,7 @@ function Island({ sites, now, view, setView, choice, setChoice }: IslandProps) {
               type="button"
               className="marker group"
               style={style}
-              aria-label={`${members.length} állomás, nagyítás`}
+              aria-label={t.group(members.length)}
               onClick={(event) => {
                 event.stopPropagation();
                 if (dragged.current) return;
@@ -332,7 +334,7 @@ function Island({ sites, now, view, setView, choice, setChoice }: IslandProps) {
         const { station, latest } = only;
         const shown = latest && current(latest, now);
         const value = shown?.kind === "value" ? shown : null;
-        const time = latest && timeText(Date.parse(latest.observed_at), now ?? 0);
+        const time = latest && f.time(Date.parse(latest.observed_at), now ?? 0);
         const look = value === null ? "empty" : value.older ? "aged" : "full";
         return (
           <button
@@ -349,21 +351,21 @@ function Island({ sites, now, view, setView, choice, setChoice }: IslandProps) {
             <span className="spoken">{station.name}, </span>
             {value ? (
               <span className="label">
-                <b>{valueText(value.text)}</b>
+                <b>{f.value(value.text)}</b>
                 <span className="spoken"> °C, </span>
                 <small>{time}</small>
-                {value.older && <span className="spoken">, régebbi mérés</span>}
+                {value.older && <span className="spoken">, {t.notes.older}</span>}
               </span>
             ) : (
-              <span className="spoken">nincs friss érték</span>
+              <span className="spoken">{t.legendEmpty}</span>
             )}
           </button>
         );
       })}
       <div className="zoom" onClick={(event) => event.stopPropagation()}>
-        <button type="button" aria-label="Nagyítás" onClick={() => zoomBy(1.6)}>+</button>
-        <button type="button" aria-label="Kicsinyítés" onClick={() => zoomBy(1 / 1.6)}>−</button>
-        <button type="button" aria-label="Egész sziget" onClick={() => setView(() => WHOLE)}>⤢</button>
+        <button type="button" aria-label={t.zoomIn} onClick={() => zoomBy(1.6)}>+</button>
+        <button type="button" aria-label={t.zoomOut} onClick={() => zoomBy(1 / 1.6)}>−</button>
+        <button type="button" aria-label={t.wholeIsland} onClick={() => setView(() => WHOLE)}>⤢</button>
       </div>
     </div>
   );
@@ -393,19 +395,19 @@ export function nearest<T extends { place: Place }>(place: Place, sites: T[]) {
 }
 
 function Card({ choice, sites, now }: { choice: Choice | null; sites: Site[]; now: number | null }) {
+  const { t, f } = useWords();
   if (choice === null) {
     const shown = sites.filter((s) => s.latest && current(s.latest, now).kind === "value").length;
     return (
       <p>
-        <strong>{sites.length} állomás.</strong> Most {shown} mutat hőmérsékletet. Koppints egy
-        pontra vagy üres helyre.
+        <strong>{t.stations(sites.length)}.</strong> {t.mapHint(shown)}
       </p>
     );
   }
   if (choice.kind === "group")
     return (
       <>
-        <strong>{choice.ids.length} állomás</strong>
+        <strong>{t.stations(choice.ids.length)}</strong>
         <ul>
           {sites
             .filter((s) => choice.ids.includes(s.station.station))
@@ -422,8 +424,8 @@ function Card({ choice, sites, now }: { choice: Choice | null; sites: Site[]; no
     if (!found) return null;
     return (
       <>
-        <strong>{choice.mine ? "Itt vagy. Ezen a ponton nincs műszer" : "Itt nincs műszer"}</strong>
-        <span className="small">Legközelebbi állomás, légvonalban {distanceText(found.metres)}:</span>
+        <strong>{choice.mine ? t.youAreHere : t.noInstrument}</strong>
+        <span className="small">{t.nearest(f.value(distanceText(found.metres)))}</span>
         <SiteLine site={found.site} now={now} />
       </>
     );
@@ -433,24 +435,25 @@ function Card({ choice, sites, now }: { choice: Choice | null; sites: Site[]; no
 }
 
 function SiteLine({ site: { station, latest }, now }: { site: Site; now: number | null }) {
+  const { t, f } = useWords();
   const shown = latest && current(latest, now);
   const value = shown?.kind === "value" ? shown : null;
   return (
     <Line
       station={station}
       about={[
-        station.municipality ?? networkOf(station).station,
-        heightText(station.altitude_m),
-        latest && timeText(Date.parse(latest.observed_at), now ?? Date.parse(latest.observed_at)),
+        station.municipality ?? t.networks[networkOf(station)].station,
+        f.height(station.altitude_m),
+        latest && f.time(Date.parse(latest.observed_at), now ?? Date.parse(latest.observed_at)),
       ]}
       notes={[
-        ...(value?.older ? [{ text: "régebbi mérés" }] : []),
-        value?.raw ? { text: "nyers" } : { text: "ellenőrzött", plain: true },
+        ...(value?.older ? (["older"] as const) : []),
+        value?.raw ? "raw" : "checked",
       ]}
       value={value}
       reason={
         unusable(station, "TEMP") ??
-        (shown?.kind === "none" ? shown.reason : "nincs betöltött mérés")
+        (shown?.kind === "none" ? shown.reason : "not_loaded")
       }
     />
   );

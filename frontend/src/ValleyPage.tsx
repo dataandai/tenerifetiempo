@@ -1,32 +1,27 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type Latest, type Station, type Today, type Valley, valleyUrl } from "./api";
-import { altitudeText, heightText, timeText } from "./format";
-import { current, unusable } from "./freshness";
+import { listText } from "./format";
+import { current, type Reason, unusable } from "./freshness";
+import { useWords } from "./language";
 import { Line, type Note } from "./Line";
 import { useLive } from "./live";
 import { networkOf, networksOf } from "./networks";
 import { Notice, Source } from "./Notice";
-import { Page, Picture } from "./Page";
+import { Clock, Page, Picture } from "./Page";
 import { sceneOf } from "./scene";
 
 type Mode = "now" | "lowest" | "highest";
-const MODES: [Mode, string][] = [
-  ["now", "Most"],
-  ["lowest", "Mai min."],
-  ["highest", "Mai max."],
-];
+const MODES: Mode[] = ["now", "lowest", "highest"];
 
 interface Cell {
   value: { text: string; unit: string } | null;
   at: string | null;
   notes: Note[];
   /** Why there is no value. */
-  reason: string;
-  /** The extreme is of an incomplete day. */
-  incomplete?: boolean;
+  reason: Reason | null;
 }
 
-const none = (reason: string, at: string | null = null): Cell => ({ value: null, at, notes: [], reason });
+const none = (reason: Reason, at: string | null = null): Cell => ({ value: null, at, notes: [], reason });
 
 export function cell(
   mode: Mode,
@@ -34,34 +29,34 @@ export function cell(
   today: Today | null,
   now: number | null,
 ): Cell {
-  if (latest === null || today === null) return none("nincs mérés");
+  if (latest === null || today === null) return none("no_reading");
   if (mode === "now") {
     const shown = current(latest, now);
     if (shown.kind === "none") return none(shown.reason, latest.observed_at);
     const notes: Note[] = [
-      ...(shown.older ? [{ text: "régebbi mérés" }] : []),
-      shown.raw ? { text: "nyers" } : { text: "ellenőrzött", plain: true },
+      ...(shown.older ? (["older"] as const) : []),
+      shown.raw ? "raw" : "checked",
     ];
-    return { value: shown, at: latest.observed_at, notes, reason: "" };
+    return { value: shown, at: latest.observed_at, notes, reason: null };
   }
-  if (now === null) return none("bizonytalan óra");
+  if (now === null) return none("clock_unknown");
   const found = today[mode];
   // A stored answer may be from yesterday.
   if (now >= Date.parse(today.end) || found === null || found.value_text === null || !found.unit)
-    return none("nincs mai mérés");
+    return none("none_today");
   return {
     value: { text: found.value_text, unit: found.unit },
     at: found.observed_at,
     notes: [
-      ...(found.state === "raw" ? [{ text: "nyers" }] : []),
-      ...(today.complete ? [] : [{ text: "hiányos nap" }]),
+      ...(found.state === "raw" ? (["raw"] as const) : []),
+      ...(today.complete ? [] : (["incomplete"] as const)),
     ],
-    reason: "",
-    incomplete: !today.complete,
+    reason: null,
   };
 }
 
 export function ValleyPage() {
+  const { t, f } = useWords();
   const live = useLive<Valley>(valleyUrl);
   const [mode, setMode] = useState<Mode>("now");
   const rows = live.data?.stations ?? [];
@@ -69,6 +64,10 @@ export function ValleyPage() {
     const reason = unusable(row.station, "TEMP");
     return reason !== null ? none(reason) : cell(mode, row.latest, row.today, live.now);
   });
+  const known = rows
+    .flatMap(({ station }) => (station.altitude_m === null ? [] : [station.altitude_m]))
+    .sort((a, b) => Number(a) - Number(b));
+  const range = known.length > 0 && `${f.altitude(known[0]!)}–${f.altitude(known.at(-1)!)}`;
   const hourly = networksOf(
     rows.map((row) => row.station).filter((station) => station.every_minutes === 60),
   );
@@ -76,16 +75,16 @@ export function ValleyPage() {
     <Page visual={<Picture scene={sceneOf(live.now)} />}>
       <header className="title">
         <div className="meta">
-          <span>Kanári idő</span>
+          <Clock />
         </div>
-        <h1>Orotava-völgy</h1>
-        <p>Léghőmérséklet{heights(rows.map((row) => row.station))}</p>
+        <h1>{t.valleyTitle}</h1>
+        <p>{listText(t.temperature, rows.length > 0 && t.stations(rows.length), range && `${range} m`)}</p>
       </header>
       <Notice live={live} />
-      <div className="modes" role="group" aria-label="Melyik mérés látszik">
-        {MODES.map(([id, label]) => (
+      <div className="modes" role="group" aria-label={t.which}>
+        {MODES.map((id) => (
           <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>
-            {label}
+            {t[id]}
           </button>
         ))}
       </div>
@@ -98,9 +97,9 @@ export function ValleyPage() {
                 <Line
                   station={station}
                   about={[
-                    heightText(station.altitude_m),
-                    at !== null && timeText(Date.parse(at), live.now ?? Date.parse(at)),
-                    networkOf(station).short,
+                    f.height(station.altitude_m),
+                    at !== null && f.time(Date.parse(at), live.now ?? Date.parse(at)),
+                    t.networks[networkOf(station)].short,
                   ]}
                   notes={notes}
                   value={value}
@@ -111,30 +110,18 @@ export function ValleyPage() {
           })}
         </Rows>
       )}
-      {cells.some((c) => c.incomplete) && (
-        <p className="source">
-          Hiányos nap: a szélsőérték a beérkezett mérésekből való, a hiányzó mérés lehetett
-          alacsonyabb vagy magasabb.
-        </p>
+      {cells.some((c) => c.notes.includes("incomplete")) && (
+        <p className="source">{t.incompleteDay}</p>
       )}
       {mode !== "now" &&
-        hourly.map(({ station }) => (
-          <p key={station} className="source">
-            {station}: a szélsőérték az óránkénti mérések közül való, két mérés között lehetett
-            alacsonyabb vagy magasabb is.
+        hourly.map((network) => (
+          <p key={network} className="source">
+            {t.hourlyExtreme(t.networks[network].station)}
           </p>
         ))}
       {rows.length > 0 && <Source stations={rows.map((row) => row.station)} />}
     </Page>
   );
-}
-
-/** " · 9 állomás · 214–1075 m", from what the answer holds. */
-function heights(stations: Station[]): string {
-  const known = stations.flatMap((s) => (s.altitude_m === null ? [] : [s.altitude_m]));
-  if (known.length === 0) return "";
-  known.sort((a, b) => Number(a) - Number(b));
-  return ` · ${stations.length} állomás · ${altitudeText(known[0]!)}–${altitudeText(known.at(-1)!)} m`;
 }
 
 /** The list, and beside it where each row stands on the slope. */

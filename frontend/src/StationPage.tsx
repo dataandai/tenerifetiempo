@@ -1,12 +1,14 @@
 import type { History, Latest, StationLatest } from "./api";
 import { historyUrl, stationUrl } from "./api";
 import { Chart } from "./Chart";
-import { heightText, listText, timeText, windFrom } from "./format";
+import { listText, windIndex } from "./format";
 import { current, unusable } from "./freshness";
+import { useWords, type Words } from "./language";
+import type { Note } from "./Line";
 import { useLive } from "./live";
 import { DIRECTIONS, MEASUREMENTS, networkOf } from "./networks";
 import { Notice, Source } from "./Notice";
-import { Page, Picture } from "./Page";
+import { Clock, Page, Picture } from "./Page";
 import { sceneOf } from "./scene";
 import { Value } from "./Value";
 
@@ -16,6 +18,7 @@ interface Link {
 }
 
 export function StationPage({ id, back }: { id: string; back: Link }) {
+  const { t, f } = useWords();
   const live = useLive<StationLatest>(stationUrl(id));
   const { data, now } = live;
   const measurements = (data?.measurements ?? []).filter(
@@ -28,32 +31,31 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
       <Page visual={<Picture scene={sceneOf(null)} />}>
         <header className="station">
           <Back {...back} />
-          <h1>Nincs ilyen állomás</h1>
+          <h1>{t.noStation}</h1>
         </header>
       </Page>
     );
   const station = data?.station;
+  const network = station && t.networks[networkOf(station)];
   return (
     <Page visual={<Picture scene={sceneOf(now, station?.altitude_m)} />}>
       <header className="station">
         <Back {...back} />
-        <h1>{station?.name ?? "Állomás"}</h1>
+        <h1>{station?.name ?? t.station}</h1>
         {station && (
           <p>
             {listText(
-              heightText(station.altitude_m),
+              f.height(station.altitude_m),
               station.municipality,
-              `${networkOf(station).station} (${station.source_name})`,
-              station.installed_on && `${station.installed_on.slice(0, 4)} óta`,
+              `${network!.station} (${station.source_name})`,
+              station.installed_on && t.since(station.installed_on.slice(0, 4)),
             )}
           </p>
         )}
       </header>
       <Notice live={live} />
       {station && !station.clock_proven && (
-        <p className="notice">
-          Ennek az állomásnak az órája nem igazolt, ezért nem mutatunk tőle mérést.
-        </p>
+        <p className="notice">{t.clockUnproven}</p>
       )}
       {temperature && <Big latest={temperature} now={now} />}
       {stream !== undefined && (
@@ -61,12 +63,12 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
       )}
       {data && station?.clock_proven && (
         <dl className="sensors">
-          {MEASUREMENTS.filter(([alias]) => station.sensors.includes(alias))
-            .filter(([alias]) => alias !== "TEMP" || !temperature)
-            .map(([alias, label]) => (
+          {MEASUREMENTS.filter((alias) => station.sensors.includes(alias))
+            .filter((alias) => alias !== "TEMP" || !temperature)
+            .map((alias) => (
               <Sensor
                 key={alias}
-                label={label}
+                label={t.measurements[alias]}
                 latest={measurements.find((m) => m.measurement === alias)}
                 now={now}
               />
@@ -74,11 +76,9 @@ export function StationPage({ id, back }: { id: string; back: Link }) {
         </dl>
       )}
       {measurements.some((m) => m.measurement === "RAIN") && (
-        <p className="source">Az eső a műszer egyetlen, adott időpontú értéke, nem napi összeg.</p>
+        <p className="source">{t.oneRain}</p>
       )}
-      {station && networkOf(station).meaning && (
-        <p className="source">{networkOf(station).meaning}</p>
-      )}
+      {network?.meaning && <p className="source">{network.meaning}</p>}
       {station && <Source stations={[station]} />}
     </Page>
   );
@@ -93,58 +93,57 @@ function Back({ href, label }: Link) {
         </svg>
         {label}
       </a>
-      <span>Kanári idő</span>
+      <Clock />
     </div>
   );
 }
 
-const when = (latest: Latest, now: number | null) => {
+const when = (f: Words["f"], latest: Latest, now: number | null) => {
   const at = Date.parse(latest.observed_at);
-  return timeText(at, now ?? at);
+  return f.time(at, now ?? at);
 };
 
 function Big({ latest, now }: { latest: Latest; now: number | null }) {
+  const { t, f } = useWords();
   const shown = current(latest, now);
-  const notes =
-    shown.kind === "value"
-      ? [shown.raw ? "nyers" : "ellenőrzött", ...(shown.older ? ["régebbi mérés"] : [])]
-      : [];
+  const notes: Note[] =
+    shown.kind === "value" ? [shown.raw ? "raw" : "checked", ...(shown.older ? (["older"] as const) : [])] : [];
   // Every digit is shown, so a very long number has to be smaller.
   const size = shown.kind === "value" ? `min(clamp(2.4rem, 11vw, 3.25rem), ${440 / shown.text.length}px)` : 0;
   return (
     <div className="big">
       <span className="main">
-        Léghőmérséklet
+        {t.temperature}
         {shown.kind === "value" ? (
           <span style={{ fontSize: size }}>
             <Value text={shown.text} unit={shown.unit} />
           </span>
         ) : (
-          <span className="absent">{shown.reason}</span>
+          <span className="absent">{t.reasons[shown.reason]}</span>
         )}
       </span>
       <span className="when">
-        {shown.kind === "value" ? "mérve" : "utolsó mérés"}
-        <strong>{when(latest, now)}</strong>
-        {notes.join(", ")}
+        {shown.kind === "value" ? t.measured : t.lastReading}
+        <strong>{when(f, latest, now)}</strong>
+        {notes.map((note) => t.notes[note]).join(", ")}
       </span>
     </div>
   );
 }
 
 function Day({ station, stream, every }: { station: string; stream: number; every: number }) {
+  const { t, f } = useWords();
   const live = useLive<History>(historyUrl(station, stream));
   if (live.data === null)
     return live.failed || live.unknown ? (
-      <p className="notice">A mai mérések most nem érhetők el.</p>
+      <p className="notice">{t.noHistory}</p>
     ) : null;
   return (
     <>
       <Chart history={live.data} now={live.now} every={every} />
       {live.failed && (
         <p className="source">
-          A grafikon {timeText(Date.parse(live.data.as_of), live.now ?? Date.parse(live.data.as_of))}
-          -kor frissült utoljára.
+          {t.chartFrom(f.time(Date.parse(live.data.as_of), live.now ?? Date.parse(live.data.as_of)))}
         </p>
       )}
     </>
@@ -160,11 +159,12 @@ function Sensor({
   latest: Latest | undefined;
   now: number | null;
 }) {
+  const { t, f } = useWords();
   if (!latest)
     return (
       <div>
         <dt>{label}</dt>
-        <dd className="absent">nincs betöltött mérés</dd>
+        <dd className="absent">{t.reasons.not_loaded}</dd>
       </div>
     );
   const shown = current(latest, now);
@@ -172,9 +172,9 @@ function Sensor({
   return (
     <div>
       <dt>
-        {label}, {when(latest, now)}
-        {older && ", régebbi"}
-        {shown.kind === "value" && !shown.raw && ", ellenőrzött"}
+        {label}, {when(f, latest, now)}
+        {older && `, ${t.notes.older}`}
+        {shown.kind === "value" && !shown.raw && `, ${t.notes.checked}`}
       </dt>
       {shown.kind === "value" ? (
         <dd>
@@ -182,7 +182,7 @@ function Sensor({
           {DIRECTIONS.includes(latest.measurement) && <Arrow text={shown.text} />}
         </dd>
       ) : (
-        <dd className="absent">{shown.reason}</dd>
+        <dd className="absent">{t.reasons[shown.reason]}</dd>
       )}
     </div>
   );
@@ -190,6 +190,7 @@ function Sensor({
 
 /** Points where the wind goes. The value itself says where it comes from. */
 function Arrow({ text }: { text: string }) {
+  const { t } = useWords();
   const degrees = Number(text);
   return (
     <svg
@@ -197,7 +198,7 @@ function Arrow({ text }: { text: string }) {
       height="24"
       viewBox="0 0 24 24"
       role="img"
-      aria-label={windFrom(degrees)}
+      aria-label={t.windFrom(t.winds[windIndex(degrees)]!)}
     >
       <path d="M12 21V3M6 9l6-6 6 6" transform={`rotate(${degrees + 180} 12 12)`} />
     </svg>

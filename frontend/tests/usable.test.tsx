@@ -2,6 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Snapshot, Station, StationLatest, Valley } from "../src/api";
+import { choose } from "../src/language";
 import { MapPage } from "../src/MapPage";
 import { StationPage } from "../src/StationPage";
 import { ValleyPage } from "../src/ValleyPage";
@@ -12,6 +13,7 @@ const NUMBER = /\d[,.]\d+\s*°|22[,.]6|15[,.]66/;
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse(AS_OF) });
   localStorage.clear();
+  choose("hu");
   vi.stubGlobal("fetch", () => new Promise(() => undefined));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 });
